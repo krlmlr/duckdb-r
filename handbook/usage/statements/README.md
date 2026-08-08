@@ -24,9 +24,10 @@ The departures from that baseline are what this leaf owns:
   so a bound result cleared unused never runs —
   and the full result is fetched into R before `dbFetch()` is ever
   called, so `dbFetch(n = )` limits what is returned, not what is held
-  ([#1997](https://github.com/duckdb/duckdb-r/issues/1997);
-  the memory consequences and the streaming work that will change
-  this are [`memory/reading/`](/handbook/usage/memory/reading/README.md)'s).
+  ([#1997](https://github.com/duckdb/duckdb-r/issues/1997)),
+  unless `stream = TRUE`, which fetches a SELECT-shaped result in chunks;
+  the memory consequences of both are
+  [`memory/reading/`](/handbook/usage/memory/reading/README.md)'s.
 * In a multi-statement string,
   everything before the final statement executes at prepare time,
   and `?` placeholders bind only in the last statement
