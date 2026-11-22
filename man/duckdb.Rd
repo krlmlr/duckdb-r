@@ -161,7 +161,7 @@ and lets scans accept named-list cells as MAP entries.}
 
 \item{stream}{Default for the \code{stream} argument of \code{\link[DBI:dbSendQuery]{dbSendQuery()}} on this
 connection: whether results are fetched in chunks instead of being
-materialized on the first \code{\link[DBI:dbFetch]{dbFetch()}} call.
+materialized whole when the statement runs.
 A per-query \code{stream} argument to \code{dbSendQuery()} overrides this default.
 See the \code{stream} argument of \code{dbSendQuery()} in
 \link[=duckdb_connection-class]{duckdb_connection} for semantics and caveats.}

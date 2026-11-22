@@ -53,6 +53,28 @@ test_that("streaming fetch splits chunks at exact row counts", {
   expect_identical(all$i, as.numeric(0:9999))
 })
 
+test_that("a streaming fetch that returns the last row completes the result", {
+  con <- local_con()
+
+  # Exactly the remaining rows, within one chunk and at a chunk boundary
+  for (n_rows in c(10, 2048, 4096)) {
+    local({
+      sql <- paste0("SELECT * FROM range(", n_rows, ") AS t(i)")
+      rs <- dbSendQuery(con, sql, stream = TRUE)
+      withr::defer(dbClearResult(rs))
+      expect_equal(nrow(dbFetch(rs, n = n_rows - 1)), n_rows - 1)
+      expect_false(dbHasCompleted(rs))
+      expect_equal(nrow(dbFetch(rs, n = 1)), 1)
+      expect_true(dbHasCompleted(rs))
+    })
+  }
+
+  rs <- dbSendQuery(con, "SELECT * FROM range(10) AS t(i)", stream = TRUE)
+  withr::defer(dbClearResult(rs))
+  expect_equal(nrow(dbFetch(rs, n = 10)), 10)
+  expect_true(dbHasCompleted(rs))
+})
+
 test_that("dbFetch(n = 0) on a streaming result returns no rows", {
   con <- local_con()
 
@@ -65,11 +87,16 @@ test_that("dbFetch(n = 0) on a streaming result returns no rows", {
   expect_equal(nrow(dbFetch(rs)), 5)
 })
 
-test_that("streaming a zero-row result completes on first fetch", {
+test_that("streaming a zero-row result is complete from the start", {
   con <- local_con()
 
   rs <- dbSendQuery(con, "SELECT 1 AS a WHERE 1 = 0", stream = TRUE)
   withr::defer(dbClearResult(rs))
+  # As on the materialized path: all of no rows have been fetched
+  expect_true(dbHasCompleted(rs))
+  z <- dbFetch(rs, n = 0)
+  expect_equal(nrow(z), 0)
+  expect_true(dbHasCompleted(rs))
   z <- dbFetch(rs, n = 10)
   expect_equal(nrow(z), 0)
   expect_equal(names(z), "a")
@@ -114,13 +141,13 @@ test_that("execution errors on streaming queries are raised, not swallowed", {
   # The stream is submitted at dbSendQuery() time and runs as it is read:
   # even a tiny pipeline's error surfaces at the first dbFetch(),
   # and leaves the connection usable
-  rs <- dbSendQuery(
+  rs_small <- dbSendQuery(
     con,
     "SELECT CAST(x AS INT) AS i FROM (VALUES ('1'),('abc')) t(x)",
     stream = TRUE
   )
-  expect_error(dbFetch(rs), "Could not convert")
-  dbClearResult(rs)
+  withr::defer(dbClearResult(rs_small))
+  expect_error(dbFetch(rs_small), "Could not convert")
   expect_equal(dbGetQuery(con, "SELECT 42 AS x")$x, 42)
 
   # An error deep in a large scan is beyond what the open buffers:
@@ -129,15 +156,15 @@ test_that("execution errors on streaming queries are raised, not swallowed", {
   # conversion error but also flags the context as interrupted to stop
   # sibling tasks, and the streaming fetch can observe the flag first
   # ("INTERRUPT Error: Interrupted!"). Either way the fetch must error.
-  rs <- dbSendQuery(
+  rs_large <- dbSendQuery(
     con,
     "SELECT CAST(CASE WHEN i < 5000000 THEN '1' ELSE 'abc' END AS INT) AS v
      FROM range(6000000) t(i)",
     stream = TRUE
   )
-  expect_equal(nrow(dbFetch(rs, n = 5)), 5)
-  expect_error(dbFetch(rs, n = -1))
-  dbClearResult(rs)
+  withr::defer(dbClearResult(rs_large))
+  expect_equal(nrow(dbFetch(rs_large, n = 5)), 5)
+  expect_error(dbFetch(rs_large, n = -1))
 
   expect_equal(dbGetQuery(con, "SELECT 43 AS x")$x, 43)
 })
@@ -195,13 +222,13 @@ test_that("running another query invalidates a live stream", {
 
   # Large result: the first fetch cannot buffer everything
   rs <- dbSendQuery(con, "SELECT * FROM range(10000000) AS t(i)", stream = TRUE)
+  withr::defer(dbClearResult(rs))
   expect_equal(nrow(dbFetch(rs, n = 5)), 5)
 
   expect_equal(dbGetQuery(con, "SELECT 42 AS x")$x, 42)
 
   # Fetching beyond what is buffered from the invalidated stream errors
   expect_error(dbFetch(rs, n = -1), "invalidated by another statement")
-  dbClearResult(rs)
 
   # The connection stays usable
   expect_equal(dbGetQuery(con, "SELECT 43 AS x")$x, 43)
@@ -238,6 +265,8 @@ test_that("dbClearResult() releases a partially fetched stream", {
   con <- local_con()
 
   rs <- dbSendQuery(con, "SELECT * FROM range(10000000) AS t(i)", stream = TRUE)
+  # The clear is under test: this one only runs if an expectation fails first
+  withr::defer(if (rs@env$open) dbClearResult(rs))
   expect_equal(nrow(dbFetch(rs, n = 5)), 5)
   expect_true(dbClearResult(rs))
   expect_null(rs@env$stream_result)
@@ -249,14 +278,17 @@ test_that("dbClearResult() releases a partially fetched stream", {
 test_that("dbConnect(stream = TRUE) sets the connection default", {
   con <- local_con(stream = TRUE)
 
-  rs <- dbSendQuery(con, "SELECT 1 AS a")
-  expect_true(rs@env$stream)
-  dbClearResult(rs)
+  rs_default <- dbSendQuery(con, "SELECT 1 AS a")
+  withr::defer(dbClearResult(rs_default))
+  expect_true(rs_default@env$stream)
 
   # Per-query override wins
-  rs <- dbSendQuery(con, "SELECT 1 AS a", stream = FALSE)
-  expect_false(rs@env$stream)
-  dbClearResult(rs)
+  rs_override <- dbSendQuery(con, "SELECT 1 AS a", stream = FALSE)
+  withr::defer(dbClearResult(rs_override))
+  expect_false(rs_override@env$stream)
+
+  # The per-query argument is checked like the connection's
+  expect_error(dbSendQuery(con, "SELECT 1", stream = NA), "scalar logical")
 
   # dbGetQuery() works on a streaming connection
   expect_equal(dbGetQuery(con, "SELECT 42 AS x")$x, 42)

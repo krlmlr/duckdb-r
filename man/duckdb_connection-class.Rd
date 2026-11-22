@@ -148,15 +148,17 @@ For one-shot queries, \code{dbGetQuery(con, sql, arrow = TRUE)} becomes
 \code{\link[DBI:dbGetQueryArrow]{DBI::dbGetQueryArrow()}}\verb{(con, sql)}.}
 
 \item{stream}{Whether to fetch the result in chunks instead of
-materializing it on the first \code{\link[DBI:dbFetch]{dbFetch()}} call.
+materializing it whole when the statement runs:
+at \code{dbSendQuery()}, or at the first use after \code{\link[DBI:dbBind]{dbBind()}}.
 With \code{stream = TRUE}, \code{dbFetch(n = ...)} pulls only the requested rows
 from a streaming query result, so larger-than-memory results can be
 processed piece by piece.
 A streaming result holds a live cursor on the connection:
 running any other query on the same connection invalidates it,
 and fetching from an invalidated stream throws an error.
-\code{dbHasCompleted()} returns \code{TRUE} only after a \code{dbFetch()} call has
-drained the stream.
+\code{dbHasCompleted()} returns \code{TRUE} once \code{dbFetch()} has returned the last
+row, reading one chunk ahead to tell;
+for a result without rows, from the start.
 The default \code{NULL} uses the connection-level default set via
 \code{dbConnect(stream = ...)}, which in turn defaults to \code{FALSE}.
 Applies to SELECT-shaped queries; other statements, including \code{EXPLAIN},
@@ -190,7 +192,7 @@ Implements \link[DBI:DBIConnection-class]{DBIConnection}.
 
 \item{\code{stream}}{default for the \code{stream} argument of \code{\link[DBI:dbSendQuery]{dbSendQuery()}}
 on this connection: whether results are fetched in chunks instead of
-being materialized on the first \code{\link[DBI:dbFetch]{dbFetch()}} call.}
+being materialized whole when the statement runs.}
 
 \item{\code{reserved_words}}{character vector of the engine's reserved SQL keywords, used to quote identifiers.}
 

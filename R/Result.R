@@ -171,8 +171,9 @@ duckdb_execute_pending_bind <- function(res) {
   duckdb_post_execute(res, out)
 }
 
-# Execute a streaming result (dbSendQuery(stream = TRUE)) on first dbFetch():
-# the query result stays in C++ as an externalptr, and dbFetch() pulls chunks
+# Open a streaming result (dbSendQuery(stream = TRUE)): at dbSendQuery() for a
+# statement without parameters, else at the first use after dbBind().
+# The query result stays in C++ as an externalptr, and dbFetch() pulls chunks
 # from it via rapi_stream_fetch(). res@env$resultset is never populated.
 duckdb_stream_open <- function(res) {
   convert_opts <- duckdb_convert_opts_impl(
@@ -206,31 +207,32 @@ duckdb_stream_fetch <- function(res, n) {
     duckdb_stream_open(res)
   }
 
+  convert_opts <- duckdb_convert_opts_impl(
+    res@connection@convert_opts,
+    arrow = FALSE,
+    allow_stream_result = TRUE
+  )
+
   # The glue marks the result when it catches an interrupt itself,
   # but one that R raises once `.Call()` returns, or during the conversion
-  # below, drops rows the result has moved past just as well:
+  # below, drops the rows the call took off the result just as well:
   # mark it here, so the next fetch fails the same way
   # (plan/PLAN-streaming-results.md, T5).
+  # A fetch of no rows takes none to lose.
+  mark_interrupted <- function(cnd) {
+    if (n != 0) {
+      res@env$stream_interrupted <- TRUE
+    }
+  }
   withCallingHandlers(
     {
-      out <- rethrow_rapi_stream_fetch(
-        res@env$stream_result,
-        n,
-        duckdb_convert_opts_impl(
-          res@connection@convert_opts,
-          arrow = FALSE,
-          allow_stream_result = TRUE
-        )
-      )
-
+      out <- rethrow_rapi_stream_fetch(res@env$stream_result, n, convert_opts)
       df <- out$df
       if (res@connection@convert_opts$tz_out_convert == "force") {
         df <- tz_force(df, res@connection@convert_opts$timezone_out)
       }
     },
-    interrupt = function(cnd) {
-      res@env$stream_interrupted <- TRUE
-    }
+    interrupt = mark_interrupted
   )
 
   if (out$eof) {

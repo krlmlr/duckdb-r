@@ -16,15 +16,17 @@
 #'   For one-shot queries, `dbGetQuery(con, sql, arrow = TRUE)` becomes
 #'   [DBI::dbGetQueryArrow()]`(con, sql)`.
 #' @param stream Whether to fetch the result in chunks instead of
-#'   materializing it on the first [dbFetch()] call.
+#'   materializing it whole when the statement runs:
+#'   at `dbSendQuery()`, or at the first use after [dbBind()].
 #'   With `stream = TRUE`, `dbFetch(n = ...)` pulls only the requested rows
 #'   from a streaming query result, so larger-than-memory results can be
 #'   processed piece by piece.
 #'   A streaming result holds a live cursor on the connection:
 #'   running any other query on the same connection invalidates it,
 #'   and fetching from an invalidated stream throws an error.
-#'   `dbHasCompleted()` returns `TRUE` only after a `dbFetch()` call has
-#'   drained the stream.
+#'   `dbHasCompleted()` returns `TRUE` once `dbFetch()` has returned the last
+#'   row, reading one chunk ahead to tell;
+#'   for a result without rows, from the start.
 #'   The default `NULL` uses the connection-level default set via
 #'   `dbConnect(stream = ...)`, which in turn defaults to `FALSE`.
 #'   Applies to SELECT-shaped queries; other statements, including `EXPLAIN`,
@@ -67,6 +69,8 @@ dbSendQuery__duckdb_connection_character <- function(
 
   if (is.null(stream)) {
     stream <- isTRUE(conn@stream)
+  } else {
+    check_flag(stream)
   }
   if (isTRUE(stream) && isTRUE(arrow)) {
     abort(paste0(

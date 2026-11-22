@@ -50,7 +50,7 @@
 #'   and lets scans accept named-list cells as MAP entries.
 #' @param stream Default for the `stream` argument of [dbSendQuery()] on this
 #'   connection: whether results are fetched in chunks instead of being
-#'   materialized on the first [dbFetch()] call.
+#'   materialized whole when the statement runs.
 #'   A per-query `stream` argument to `dbSendQuery()` overrides this default.
 #'   See the `stream` argument of `dbSendQuery()` in
 #'   [duckdb_connection-class] for semantics and caveats.

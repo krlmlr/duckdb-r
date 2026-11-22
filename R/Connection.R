@@ -38,7 +38,7 @@ setClass(
 #' @slot convert_opts internal options controlling how result values are converted to R.
 #' @slot stream default for the `stream` argument of [dbSendQuery()]
 #'   on this connection: whether results are fetched in chunks instead of
-#'   being materialized on the first [dbFetch()] call.
+#'   being materialized whole when the statement runs.
 #' @slot reserved_words character vector of the engine's reserved SQL keywords, used to quote identifiers.
 #' @slot timezone_out `r lifecycle::badge("deprecated")` time zone results are returned in;
 #' superseded by `convert_opts`, from which it is copied at construction, and no longer read internally.
