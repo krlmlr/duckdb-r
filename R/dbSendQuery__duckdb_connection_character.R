@@ -26,7 +26,12 @@
 #'   and fetching from an invalidated stream throws an error.
 #'   `dbHasCompleted()` returns `TRUE` once `dbFetch()` has returned the last
 #'   row, reading one chunk ahead to tell;
-#'   for a result without rows, from the start.
+#'   for a result without rows, from the start,
+#'   except after [dbBind()], where only the first `dbFetch()` runs the query.
+#'   To tell, `dbHasCompleted()` itself may run the query
+#'   up to its first chunk with rows, so it can take time,
+#'   and it can raise the query's error,
+#'   or the error for a stream invalidated by another statement.
 #'   The default `NULL` uses the connection-level default set via
 #'   `dbConnect(stream = ...)`, which in turn defaults to `FALSE`.
 #'   Applies to SELECT-shaped queries; other statements, including `EXPLAIN`,

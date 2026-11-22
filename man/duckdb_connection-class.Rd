@@ -158,7 +158,12 @@ running any other query on the same connection invalidates it,
 and fetching from an invalidated stream throws an error.
 \code{dbHasCompleted()} returns \code{TRUE} once \code{dbFetch()} has returned the last
 row, reading one chunk ahead to tell;
-for a result without rows, from the start.
+for a result without rows, from the start,
+except after \code{\link[DBI:dbBind]{dbBind()}}, where only the first \code{dbFetch()} runs the query.
+To tell, \code{dbHasCompleted()} itself may run the query
+up to its first chunk with rows, so it can take time,
+and it can raise the query's error,
+or the error for a stream invalidated by another statement.
 The default \code{NULL} uses the connection-level default set via
 \code{dbConnect(stream = ...)}, which in turn defaults to \code{FALSE}.
 Applies to SELECT-shaped queries; other statements, including \code{EXPLAIN},
