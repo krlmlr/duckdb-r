@@ -35,7 +35,7 @@ Fix the leaf first and re-derive this, never the other way around._
   into the fork's branch of the same name, never against `duckdb/duckdb-r`;
   a contributor without push access opens one against `duckdb/duckdb-r`.
   The `.github/pull.yml` and mirrors leaf on a release branch that still call the fork's branches mirrors are stale:
-  the Pull app reads its configuration from the default branch alone, and `main` has removed it.
+  the Pull app that once kept them level is gone for good, and `main` has dropped its configuration.
 - The staging pull request is squashed into the fork's branch, and lands from there in a second step:
   the maintainer's daily fork-update routine builds `land-vX.Y-<name>-<YYYY-MM-DD>-dev`
   on `upstream-vX.Y-<name>`, the fork's copy of the canonical branch, and the maintainer pushes that landing branch.
