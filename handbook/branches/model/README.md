@@ -251,7 +251,7 @@ Tooling comes from `main` for every series, no series ports from another,
 and a line declared `stale: true` in [`scripts/series.yaml`](/scripts/series.yaml) takes the tooling sync alone.
 
 **An R-side change is written on the oldest active release branch and merged forward.**
-It starts on the oldest line it applies to, in a pull request against that line's release branch
+It starts on the oldest line it applies to, in a staging pull request into the fork's branch of that name, from which it lands
 ([`operations/review/`](/handbook/operations/review/README.md) owns which branch a pull request targets),
 and reaches every newer line by merging the older branch into the next newer one:
 `v2.0-cyanoptera` into `main` today, and with three lines `v2.0` into `v2.1` and `v2.1` into `main`.
@@ -265,7 +265,9 @@ where the same fix cherry-picked into every line repeats the CI work for little 
 and the branches follow upstream's, one per line.
 
 **A forward merge keeps the newer line's engine.**
-It is an ordinary merge, made as a pull request and merged with "Create a merge commit", never squashed or rebased.
+It is an ordinary merge, staged as a pull request into the fork's `main` and merged with "Create a merge commit", never squashed or rebased,
+and it lands with `main`'s landing, which keeps it as a merge whose second parent is the release branch's landing
+([`operations/review/`](/handbook/operations/review/README.md)).
 A landing on the older branch brings that line's vendor commits, which the newer line must not take,
 so the merge keeps the newer side of the vendored strand and what is generated from it,
 `series_strand` and `series_makevars` in [`scripts/series-config.sh`](/scripts/series-config.sh),
@@ -278,8 +280,8 @@ counting its vendor commits and version bumps and listing each R-side commit.
 A path-limited walk of the engine follows a forward merge's first parent by itself, since the merge keeps that side of the engine,
 and the port stage walks the newer line's first parents, offering each forward merge as one port of its change outside the engine,
 so the commits behind it, the older line's vendor commits and fixes, never reach the newer line's series one by one.
-The fork's `main` takes no part in it: it is a mirror and moves on its own
-([`mirrors/`](/handbook/branches/mirrors/README.md)).
+The port stage reads the canonical `main` ([`mirrors/`](/handbook/branches/mirrors/README.md)),
+so a forward merge staged in the fork's `main` counts once it has landed.
 
 That ordering is what makes the vendor strand the only thing a series owns.
 Everything else it carries was born on the branch it releases from and arrived by port,

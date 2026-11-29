@@ -31,7 +31,12 @@ Fix the leaf first and re-derive this, never the other way around._
   Tooling that takes effect only from a release branch's own copy, such as a trigger that fires only for release branches,
   targets that branch and reaches `main` by the forward merge.
   A change to a file `cynkra/cynkratemplate` owns goes to the template too.
+- Open every pull request as a staging pull request in the fork `krlmlr/duckdb-r`, into the fork's branch of the same name, never against `duckdb/duckdb-r`.
+  A release branch's change lands from `land-vX.Y-<name>-<YYYY-MM-DD>-dev`, built on `upstream-vX.Y-<name>`, which the maintainer pushes,
+  as `main`'s lands from `land-<YYYY-MM-DD>-dev` on `upstream-main`.
+- Stage the forward merge as a merge of the release branch into the fork's `main`:
+  it lands with `main`'s landing, which keeps it as a merge whose second parent is the release branch's landing.
 - The change reaches the newer lines by a forward merge, so it needs no second pull request,
-  except a `patch/` entry, which is opened against each line whose engine needs it.
-- A landing's review and its forward merge take the bases `series-land` gives them.
+  except a `patch/` entry, which is staged against each line whose engine needs it.
+- A series landing, `<L>-land-dev`, is a separate process: its review and pull request take the bases `series-land` gives them.
 - Leave an open pull request's base alone until the maintainer changes it.

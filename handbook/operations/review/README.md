@@ -34,10 +34,19 @@ What is settled:
   targets that branch like any other change and reaches `main` by the forward merge.
   The release-branch pattern in the `pull_request` trigger of `R-CMD-check.yaml` is such a change,
   and a change to a file `cynkra/cynkratemplate` owns goes to the template too, as `operations/ci/workflows/` says.
-* A `patch/` entry is opened against each line whose engine needs it,
+* **A change is staged in the fork, [`krlmlr/duckdb-r`](https://github.com/krlmlr/duckdb-r), and lands from there.**
+  Its pull request is a staging pull request into the fork's branch of the same name, `main` or `vX.Y-<name>`,
+  never one against [`duckdb/duckdb-r`](https://github.com/duckdb/duckdb-r).
+  For a release branch, a routine builds the landing branch `land-vX.Y-<name>-<YYYY-MM-DD>-dev` in the fork
+  on `upstream-vX.Y-<name>`, the fork's copy of the canonical branch, and the maintainer pushes it;
+  `main`'s staged changes land the same way, from `land-<YYYY-MM-DD>-dev` on `upstream-main`.
+* **The forward merge is staged in the fork too**, as a merge of `vX.Y-<name>` into the fork's `main`,
+  and lands with `main`'s landing, which keeps it as a merge whose second parent is the release branch's landing.
+* **A series landing, `<L>-land-dev`, is a separate process**,
+  and its review and pull request take the bases [`series-land`](/.claude/skills/series-land/SKILL.md) gives them.
+* A `patch/` entry is staged against each line whose engine needs it,
   since a forward merge keeps the newer line's engine, `patch/` included.
-  A landing's review and its forward merge take the bases [`series-land`](/.claude/skills/series-land/SKILL.md) gives them,
-  and an open pull request keeps its base until the maintainer changes it.
+  An open pull request keeps its base until the maintainer changes it.
 * A pull request lands as a **squash commit**,
   so the branch becomes one commit and the history stays linear
   ([`branches/invariants/`](/handbook/branches/invariants/README.md));
