@@ -78,9 +78,9 @@ a bare `clang-format -style=file`, which is what an editor and the
 pull-request formatter
 ([cynkratemplate's `style/`](https://github.com/cynkra/cynkratemplate/blob/main/.github/actions/style/action.yml))
 run, prints the same tree.
-The formatter leaves alone what this repository does not author,
-the vendored and generated files that [`.clang-format-ignore`](/.clang-format-ignore) lists,
-and `format.py` skips the same files, since clang-format prints nothing for a file it ignores.
+The formatter leaves alone the vendored and generated files that [`.clang-format-ignore`](/.clang-format-ignore) lists,
+since this repository does not author them.
+`format.py` skips them too, so that `make format-fix` never overwrites one with clang-format's empty output.
 The one thing the formatter will not rewrite is the order of the `#include`s:
 `SortIncludes: Never` and `IncludeBlocks: Preserve` pin them,
 because in this glue the order compiles or does not.

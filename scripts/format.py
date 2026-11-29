@@ -17,12 +17,8 @@ from python_helpers import open_utf8
 cpp_format_command = 'clang-format -style=file'
 extensions = ['.cpp', '.c', '.hpp', '.h', '.cc', '.hh', '.test', '.test_slow', '.test_coverage', '.benchmark']
 formatted_directories = ['src']
-# Keep in step with `.clang-format-ignore`: clang-format prints nothing for a file it ignores,
-# which this script would otherwise read as the file's formatted text.
-ignored_files = ['cpp11.cpp', 'rfuns.cpp', 'rfuns_extension.hpp']
-ignored_directories = [os.path.join('src', 'duckdb'),
-                       os.path.join('src', 'vendor'),
-                       os.path.join('inst', 'include', 'cpp11')]
+ignored_files = []
+ignored_directories = [os.path.join('src', 'duckdb')]
 format_all = False
 check_only = True
 confirm = True
@@ -234,6 +230,10 @@ def get_formatted_text(f, full_path, directory, ext):
         print(' '.join(proc_command))
         print(stderr)
         exit(1)
+    # Skip a file clang-format printed nothing for, one `.clang-format-ignore` lists;
+    # why: handbook/architecture/glue/conventions/README.md.
+    if not new_text and os.path.getsize(full_path) > 0:
+        return None
     new_text = new_text.replace('\r', '')
     new_text = re.sub(r'\n*$', '', new_text)
     return new_text + '\n'
@@ -245,6 +245,8 @@ def format_file(f, full_path, directory, ext):
     old_lines = old_text.split('\n')
 
     new_text = get_formatted_text(f, full_path, directory, ext)
+    if new_text is None:
+        return
     if check_only:
         new_lines = new_text.split('\n')
         old_lines = [x for x in old_lines if '...' not in x]
