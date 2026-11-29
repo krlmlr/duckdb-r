@@ -266,7 +266,8 @@ and the branches follow upstream's, one per line.
 
 **A forward merge keeps the newer line's engine.**
 It is an ordinary merge, staged as a pull request into the fork's `main` and merged with "Create a merge commit", never squashed or rebased,
-and it lands with `main`'s landing, which keeps it as a merge whose second parent is the release branch's landing
+and it lands after the release branch's landing:
+`main`'s landing re-creates the staged merge with that landing's head as its second parent
 ([`operations/review/`](/handbook/operations/review/README.md)).
 A landing on the older branch brings that line's vendor commits, which the newer line must not take,
 so the merge keeps the newer side of the vendored strand and what is generated from it,
