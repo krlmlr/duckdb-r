@@ -38,7 +38,8 @@ What is settled:
   Such a change is a staging pull request into the fork's branch of the same name, `main` or `vX.Y-<name>`,
   never one against [`duckdb/duckdb-r`](https://github.com/duckdb/duckdb-r).
   A contributor without push access opens a pull request against `duckdb/duckdb-r`, its head a branch of their own fork.
-  The Pull app reads its configuration from the default branch alone, and `main` has removed it (`chore: Remove the Pull app configuration`),
+  The Pull app that once kept these branches level is gone for good, and `main` has dropped its configuration
+  ([krlmlr/duckdb-r#264](https://github.com/krlmlr/duckdb-r/pull/264)),
   so the `.github/pull.yml` and the [`mirrors/`](/handbook/branches/mirrors/README.md) leaf on this branch,
   which still call these branches mirrors, are stale until a follow-up updates them.
 * **A staged change lands in two steps.**
@@ -59,7 +60,7 @@ What is settled:
 * A `patch/` entry is staged against each line whose engine needs it,
   since a forward merge keeps the newer line's engine, `patch/` included.
   An open pull request keeps its base until the maintainer changes it.
-* Every pull request is merged as a **squash commit**,
+* Every pull request except a forward merge is merged as a **squash commit**,
   a staging pull request into the fork's branch and a contributor's into `duckdb/duckdb-r` alike,
   so the branch becomes one commit and the history stays linear
   ([`branches/invariants/`](/handbook/branches/invariants/README.md));
