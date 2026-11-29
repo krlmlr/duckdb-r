@@ -222,16 +222,18 @@ def get_formatted_text(f, full_path, directory, ext):
         return ''.join(header + lines)
     proc_command = format_commands[ext].split(' ') + [full_path]
     proc = subprocess.Popen(proc_command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    new_text = proc.stdout.read().decode('utf8')
-    stderr = proc.stderr.read().decode('utf8')
-    if len(stderr) > 0:
+    stdout, stderr = proc.communicate()
+    new_text = stdout.decode('utf8')
+    stderr = stderr.decode('utf8')
+    if len(stderr) > 0 or proc.returncode != 0:
         print(os.getcwd())
-        print("Failed to format file " + full_path)
+        print("Failed to format file " + full_path + " (exit status " + str(proc.returncode) + ")")
         print(' '.join(proc_command))
         print(stderr)
         exit(1)
-    # Skip a file clang-format printed nothing for, one `.clang-format-ignore` lists;
-    # why: handbook/architecture/glue/conventions/README.md.
+    # Skip a file clang-format printed nothing for after a zero exit, one `.clang-format-ignore` lists:
+    # clang-format >= 18 honours that file for named files and exits 0 without output.
+    # Why: handbook/architecture/glue/conventions/README.md.
     if not new_text and os.path.getsize(full_path) > 0:
         return None
     new_text = new_text.replace('\r', '')
