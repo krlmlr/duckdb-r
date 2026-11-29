@@ -17,8 +17,11 @@ from python_helpers import open_utf8
 cpp_format_command = 'clang-format -style=file'
 extensions = ['.cpp', '.c', '.hpp', '.h', '.cc', '.hh', '.test', '.test_slow', '.test_coverage', '.benchmark']
 formatted_directories = ['src']
-ignored_files = []
+# Keep in step with `.clang-format-ignore`: clang-format prints nothing for a file it ignores,
+# which this script would otherwise read as the file's formatted text.
+ignored_files = ['cpp11.cpp', 'rfuns.cpp', 'rfuns_extension.hpp']
 ignored_directories = [os.path.join('src', 'duckdb'),
+                       os.path.join('src', 'vendor'),
                        os.path.join('inst', 'include', 'cpp11')]
 format_all = False
 check_only = True

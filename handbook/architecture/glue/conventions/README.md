@@ -78,7 +78,10 @@ a bare `clang-format -style=file`, which is what an editor and the
 pull-request formatter
 ([cynkratemplate's `style/`](https://github.com/cynkra/cynkratemplate/blob/main/.github/actions/style/action.yml))
 run, prints the same tree.
-The one thing it will not rewrite is the order of the `#include`s:
+The formatter leaves alone what this repository does not author,
+the vendored and generated files that [`.clang-format-ignore`](/.clang-format-ignore) lists,
+and `format.py` skips the same files, since clang-format prints nothing for a file it ignores.
+The one thing the formatter will not rewrite is the order of the `#include`s:
 `SortIncludes: Never` and `IncludeBlocks: Preserve` pin them,
 because in this glue the order compiles or does not.
 `rapi.hpp` has to see `cpp11.hpp` before the R headers,
