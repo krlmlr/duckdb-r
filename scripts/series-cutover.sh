@@ -512,7 +512,7 @@ fi
 #
 # That branch is the series' `releases_from` in `main`'s scripts/series.yaml, read from the `main` read above,
 # as scripts/series-port.sh reads it; `main` where it says `main` or nothing.
-# A release branch is read from the canonical repository, else from the fork's mirror of it;
+# A release branch is read from the canonical repository, else from the fork's copy of it, which nothing keeps level;
 # where neither holds it, the review falls back to `main` and says so,
 # since the review is reported and never what --confirm refuses on.
 echo
@@ -524,7 +524,7 @@ if [ -n "$rf" ] && [ "$rf" != main ]; then
     base_name=$rf base_ref="refs/remotes/$canonical/$rf"
   elif git rev-parse -q --verify "refs/remotes/$remote/$rf" >/dev/null; then
     [ -z "$canonical" ] ||
-      echo "Warning: could not read $rf from $canonical; reviewing against the mirror $remote/$rf, which may lag a cycle."
+      echo "Warning: could not read $rf from $canonical; reviewing against the mirror $remote/$rf, which nothing keeps level."
     base_name=$rf base_ref="refs/remotes/$remote/$rf"
   else
     echo "Warning: could not read $rf, the branch $S releases from, from ${canonical:+$canonical or }$remote; reviewing against main."
