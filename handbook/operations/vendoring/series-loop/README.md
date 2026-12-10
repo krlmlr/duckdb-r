@@ -219,7 +219,9 @@ Everything else is an option, spelled identically in all of them:
   `series-port.sh`, `series-check.sh` and `series-land.sh` read `main` from it.
   The first two fall back to the fork's copy when they cannot,
   `series-port.sh` with a word on stderr unless the canonical name is empty,
-  `series-check.sh` with one on stdout where a fallback can skew its report,
+  `series-check.sh` with one on stdout for a forward's coverage and its forward-port walk,
+  and without one for `main`'s declaration and tests,
+  though a copy of `main` that lacks the declaration skews its report to call the line undeclared,
   and `series-land.sh` stops instead.
   `series-prune.sh` reads the forward green's copy from it
   ([`branches/mirrors/`](/handbook/branches/mirrors/README.md) says what each read says).

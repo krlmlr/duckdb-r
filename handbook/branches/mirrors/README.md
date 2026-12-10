@@ -29,21 +29,24 @@ for [`scripts/series-port.sh`](/scripts/series-port.sh), [`scripts/series-check.
 and [`scripts/series-cutover.sh`](/scripts/series-cutover.sh),
 and of `main` for the coverage and the forward-port walk of `series-check.sh`.
 It never reads a canonical tracking ref an earlier fetch left, since the branch may have moved or gone since.
+[`scripts/series-cutover-stack.sh`](/scripts/series-cutover-stack.sh) reads a release branch too, but only the fork's copy (below).
 `series-port.sh` says so on stderr for a release branch's copy,
 and for the fork's `main` unless the canonical name is empty.
 `series-check.sh` says so on stdout among the rest of its report
 where it counts a forward's coverage above the fork's copy, of `main` or of a release branch,
 and where its forward-port walk reads the fork's copy of a branch.
 Its reads of `main` for the declaration and the tests are silent,
-and they take the canonical `main` an earlier fetch left before the fork's copy, since `main` is never deleted.
+and they take the canonical `main` an earlier fetch left before the fork's copy, since `main` is never deleted;
+the declaration then falls back onto the local `main`.
 `series-cutover.sh` says so on stdout where its review falls back onto a release branch's copy.
 Where the canonical remote is missing or cannot be read, `--confirm` refuses,
 and `--prepare` reads the fork's `main` and warns on stdout, listing it among what `--confirm` would refuse on,
 though the warning names the canonical copy of green and not `main`;
 where the canonical repository was read and holds no `main`, it reads the fork's `main` without a word.
 [`scripts/series-land.sh`](/scripts/series-land.sh) reads both from the canonical repository alone, and stops where it cannot.
-[`scripts/series-cutover-stack.sh`](/scripts/series-cutover-stack.sh) takes no `--canonical` and reads no canonical branch:
-where a `-dev` has no seed, it takes its base from the fork's `main`, without a word.
+`series-cutover-stack.sh` takes no `--canonical` and reads no canonical branch.
+Where a `-dev` has no seed, it takes its base from the fork's copy of the branch the series releases from, as the fork's `main` names it.
+It takes the fork's `main` instead where that names `main` or nothing, and with a warning on stderr where that branch cannot be fetched.
 A fallback onto a release branch's copy reads a tip that only ages from here.
 A read of the canonical `main` now misses what the fork's `main` carries beyond it,
 and the tooling sync takes the tree it reads verbatim,
