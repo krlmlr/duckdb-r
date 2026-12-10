@@ -520,8 +520,9 @@ base_name=main base_ref=$main_ref
 rf=$({ git show "$main_ref:scripts/series.yaml" 2>/dev/null || true; } | series_releases_from "$S")
 if [ -n "$rf" ] && [ "$rf" != main ]; then
   # The canonical repository only where it was read above (series_release_branch_ref, scripts/series-lib.sh).
-  ref=$(series_release_branch_ref "${canon_read:+$canonical}" "$remote" "$rf")
-  if [ -n "$canon_read" ] && [ "$ref" = "refs/remotes/$canonical/$rf" ]; then
+  ref_copy='' ref=''
+  read -r ref_copy ref < <(series_release_branch_ref "${canon_read:+$canonical}" "$remote" "$rf") || true
+  if [ "$ref_copy" = canonical ]; then
     base_name=$rf base_ref=$ref
   elif [ -n "$ref" ]; then
     if [ -n "$canonical" ]; then
@@ -529,7 +530,7 @@ if [ -n "$rf" ] && [ "$rf" != main ]; then
     else
       echo "Warning: no canonical repository (--canonical ''); reviewing against the fork's copy $remote/$rf, which nothing keeps level."
     fi
-    base_name=$rf base_ref="refs/remotes/$remote/$rf"
+    base_name=$rf base_ref=$ref
   else
     echo "Warning: could not read $rf, the branch $S releases from, from ${canonical:+$canonical or }$remote; reviewing against main."
     echo "  The review then also shows what $rf and main differ by."

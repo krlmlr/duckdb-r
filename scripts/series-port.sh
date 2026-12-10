@@ -286,14 +286,15 @@ stale=$(row_field "${S%-fwd}" stale | head -n 1)
 src=$main src_name=main
 if [ -n "$rf" ] && [ "$rf" != main ]; then
   src_name=$rf
-  src=$(series_release_branch_ref "$canonical" "$remote" "$rf")
+  src_copy='' src=''
+  read -r src_copy src < <(series_release_branch_ref "$canonical" "$remote" "$rf") || true
   if [ -z "$src" ]; then
     echo "Error: $S: could not read $rf, the branch it releases from, from '$canonical' or the fork's copy $remote/$rf;" >&2
     echo "  nothing was ported or synced" >&2
     exit 1
   elif [ -z "$canonical" ]; then
     echo "Warning: no canonical repository (--canonical ''); reading the fork's copy $remote/$rf, which nothing keeps level" >&2
-  elif [ "$src" != "refs/remotes/$canonical/$rf" ]; then
+  elif [ "$src_copy" = fork ]; then
     echo "Warning: could not read $rf from '$canonical'; falling back to the fork's copy $remote/$rf, which nothing keeps level" >&2
   fi
 fi

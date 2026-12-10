@@ -135,10 +135,11 @@ set -- ${args+"${args[@]}"}
 git fetch -q "$remote"
 # The flavor declaration is read from the canonical `main`, so refresh that ref
 # too. Best effort: a checkout with no such remote, or no way to reach it, still
-# answers every other question here from the fork alone.
-if [ -n "$canonical" ] && git remote get-url "$canonical" >/dev/null 2>&1; then
-  git fetch -q "$canonical" main 2>/dev/null || true
-fi
+# answers every other question here from the fork alone. Which copy this run
+# read is kept for the reads that warn about the fork's (coverage_bound) or
+# read no tracking ref an earlier fetch left (FORWARD-PORT).
+main_copy='' main_fresh=''
+read -r main_copy main_fresh < <(series_release_branch_ref "$canonical" "$remote" main) || true
 
 rcc_tip() { git rev-parse -q --verify "refs/remotes/$remote/$rcc" 2>/dev/null; }
 
@@ -542,13 +543,16 @@ done
 
 # The mainline a forward's coverage is counted above: `main` where its series'
 # `releases_from` in the declaration says `main` or nothing (series_releases_from),
-# otherwise the branch it names, read as series_release_branch_ref reads it
-# (scripts/series-lib.sh), and empty when neither copy is. A forward is seeded
-# on that branch (series-forward/SKILL.md). The caller warns about a fork's
-# copy and reports an empty bound as missing data.
-coverage_bound() { # <branch> -> ref, empty when none
+# otherwise the branch it names, either read as series_release_branch_ref reads it
+# (scripts/series-lib.sh), `main` by the read above rather than main_ref, and
+# nothing when neither copy is. A canonical `main` this run could not fetch is
+# no bound, as for a release branch: a landing since the last fetch is missing
+# from it as from the fork's copy, and that copy is the one warned about. A
+# forward is seeded on that branch (series-forward/SKILL.md). The caller warns
+# about a fork's copy and reports an empty bound as missing data.
+coverage_bound() { # <branch> -> `canonical|fork <ref>`, nothing when none
   if [ "$1" = main ]; then
-    echo "$main_ref"
+    [ -z "$main_fresh" ] || echo "$main_copy $main_fresh"
   else
     series_release_branch_ref "$canonical" "$remote" "$1"
   fi
@@ -601,15 +605,15 @@ for S in "${series[@]}"; do
       fwd_vendored=''
       rf=$({ declaration 2>/dev/null || true; } | series_releases_from "$base")
       rf=${rf:-main}
-      bound=$(coverage_bound "$rf")
+      bound_copy='' bound=''
+      read -r bound_copy bound < <(coverage_bound "$rf") || true
       if [ -z "$bound" ]; then
         echo "$S: could not read $rf, the branch $base releases from, from '$canonical' or $remote;"
         echo "          no CUTOVER line below means missing data, not a clean result"
       else
-        case "$bound" in
-          "refs/remotes/$remote/"*)
-            echo "$S: warning: ${bound#refs/remotes/} is the fork's copy, which nothing keeps level; readiness may over-count" ;;
-        esac
+        if [ "$bound_copy" = fork ]; then
+          echo "$S: warning: ${bound#refs/remotes/} is the fork's copy, which nothing keeps level; readiness may over-count"
+        fi
         fwd_vendored=$(git log --format=%s "$bound..$green" -- "$series_scan_dir" | grep -E "$series_vendor_ere" || true)
       fi
       if [ -z "$base_up" ] || grep -qF "@$base_up" <<<"$fwd_vendored"; then
@@ -905,25 +909,18 @@ fi
 # (series_release_branches, scripts/series-lib.sh); a name the canonical
 # repository has no branch for, a line not cut yet, is left out. They are taken
 # oldest first, by version, each followed by the next newer one and the newest
-# by `main`, and the walk covers `<newer>..<older>`, merges skipped. The
-# canonical repository is read first and the fork's mirrors second; with neither
-# carrying both branches of a pair the block says it could not read them.
+# by `main`, and the walk covers `<newer>..<older>`, merges skipped. Each branch
+# is read as series_release_branch_ref reads it, `main` by the read at the top:
+# the canonical copy fetched by this run, so a forward merge already made never
+# shows its commits as owed, else the fork's copy, said so, as for a forward's
+# coverage, since a copy nothing keeps level may count commits as owed that are
+# merged, or miss some that are not. With neither copy of both branches of a
+# pair, the block says it could not read them.
 fp_lines=$(declaration 2>/dev/null | series_release_branches || true)
-fp_refs() { # <branch> -> its tip, canonical first, mirror second; empty when neither
-  local b=$1 r
-  for r in ${canonical:+"$canonical"} "$remote"; do
-    git rev-parse -q --verify "refs/remotes/$r/$b" && return 0
-  done
-  return 0
-}
+declare -A fp_ref=()
 fp_active=()
 if [ -n "$fp_lines" ]; then
   if [ -n "$canonical" ] && git remote get-url "$canonical" >/dev/null 2>&1; then
-    # Every branch read fresh, `main` too, so a forward merge already made never
-    # shows its commits as owed.
-    for b in main $fp_lines; do
-      git fetch -q "$canonical" "+refs/heads/$b:refs/remotes/$canonical/$b" 2>/dev/null || true
-    done
     canon_heads=$(git ls-remote --heads "$canonical" 2>/dev/null | sed 's#.*refs/heads/##' || true)
   else
     canon_heads=''
@@ -932,6 +929,22 @@ if [ -n "$fp_lines" ]; then
     # Not cut yet: the canonical repository answers and has no such branch.
     if [ -n "$canon_heads" ] && ! grep -qx "$b" <<<"$canon_heads"; then continue; fi
     fp_active+=("$b")
+  done
+fi
+if [ ${#fp_active[@]} -gt 0 ]; then
+  for b in "${fp_active[@]}" main; do
+    fp_copy='' fp_tip=''
+    if [ "$b" = main ]; then
+      fp_copy=$main_copy fp_tip=$main_fresh
+    else
+      read -r fp_copy fp_tip < <(series_release_branch_ref "$canonical" "$remote" "$b") || true
+    fi
+    fp_ref[$b]=$fp_tip
+    if [ "$fp_copy" = fork ]; then
+      echo
+      echo "FORWARD-PORT  warning: ${fp_tip#refs/remotes/} is the fork's copy, which nothing keeps level;"
+      echo "              what is owed below may be off"
+    fi
   done
 fi
 # Release paperwork: notes and submission records, and in DESCRIPTION nothing but
@@ -955,8 +968,8 @@ paperwork() { # <commit>
 for ((fp_i = 0; fp_i < ${#fp_active[@]}; fp_i++)); do
   older=${fp_active[fp_i]}
   newer=${fp_active[fp_i + 1]:-main}
-  fp_old=$(fp_refs "$older")
-  fp_new=$(fp_refs "$newer")
+  fp_old=${fp_ref[$older]}
+  fp_new=${fp_ref[$newer]}
   mb=''
   [ -z "$fp_old" ] || [ -z "$fp_new" ] || mb=$(git merge-base "$fp_new" "$fp_old" 2>/dev/null || true)
   if [ -z "$mb" ]; then

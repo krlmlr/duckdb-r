@@ -28,12 +28,17 @@
 #      is cut or for a stale line, a quoted declaration reads the same, three
 #      lines chain oldest to newest, and a branch it cannot read, without a
 #      canonical remote or with no merge base, is reported as missing data.
+#      A branch read from the fork's copy, with no canonical remote named or
+#      none reachable, is said to be one, and a tracking ref an earlier run
+#      fetched is not read.
 #
 # And one about a forward:
 #
 #  10. A forward reads ready to cut over only on its own vendor commits,
 #      counted above the canonical `main`: a landing the fork's copy of `main`
-#      lacks is no coverage, and the forward's own vendor commit is.
+#      lacks is no coverage, and the forward's own vendor commit is; with the
+#      canonical repository out of reach, the fork's copy is the bound, warned
+#      about, and not the `main` an earlier run fetched.
 #  11. A forward of a series releasing from a release branch is counted above
 #      that branch's canonical copy, so a landing there is no coverage either;
 #      the fork's copy as the bound is warned about, also where the canonical
@@ -251,7 +256,7 @@ is "nothing before the line's branch is cut, and nothing for a stale line" "$(fw
 
 git push -q -f origin cmain:main
 out=$(UPSTREAM_URL=$UP scripts/series-check.sh v9.9-x --canonical '' 2>&1 | sed -n '/^FORWARD-PORT/,$p')
-has "without a canonical remote or a mirror, it says it could not read" "$out" "could not read rel beside main"
+has "without a canonical remote or the fork's copy of the branch, it says it could not read" "$out" "could not read rel beside main"
 
 git checkout -q -b rel cmain
 for e in bbbb222 bbbb223 bbbb224; do
@@ -305,8 +310,10 @@ has "so is one that stamps a -dev again" "$out" "$(git rev-parse --short "$RESTA
 has "or adds a DUCKDB_VERSION beside the one it replaces" "$out" "$(git rev-parse --short "$DUP") chore: Bump version to 9.9.0.9006"
 has "or deletes one" "$out" "$(git rev-parse --short "$DEL") chore: Bump version to 9.9.0.9007"
 git push -q -f origin cmain:main rel:rel
-has "without a canonical remote it reads the fork's mirrors" \
-  "$(UPSTREAM_URL=$UP scripts/series-check.sh v9.9-x --canonical '' 2>&1 | sed -n '/^FORWARD-PORT/,$p')" "rel has 12 commit(s)"
+out=$(UPSTREAM_URL=$UP scripts/series-check.sh v9.9-x --canonical '' 2>&1 | sed -n '/^FORWARD-PORT/,$p')
+has "without a canonical remote it reads the fork's copies" "$out" "rel has 12 commit(s)"
+has "  and says so for the release branch" "$out" "FORWARD-PORT  warning: origin/rel is the fork's copy, which nothing keeps level;"
+has "  and for main" "$out" "FORWARD-PORT  warning: origin/main is the fork's copy, which nothing keeps level;"
 
 # The forward merge, keeping main's engine.
 git checkout -q cmain
@@ -328,6 +335,18 @@ git checkout -q main
 out=$(fwd)
 has "a commit after the merge is listed alone" "$out" "rel has 1 commit(s) not yet merged forward into main:"
 hasnt "and nothing the merge took" "$out" "fix: C"
+hasnt "and the canonical copies draw no warning" "$out" "is the fork's copy"
+
+# The canonical repository out of reach: the tracking refs the last run
+# fetched, which carry the merge, are not read again, and the fork's copies
+# answer, from before it, said so.
+git remote set-url canon "$SCRATCH/unreachable.git"
+out=$(fwd)
+git remote set-url canon "$CANON"
+has "an unreachable canonical repository's tracking refs are not read" "$out" \
+  "rel has 12 commit(s) not yet merged forward into main:"
+has "  and the fork's copy of the branch is said to be one" "$out" "FORWARD-PORT  warning: origin/rel is the fork's copy"
+has "  and so is the fork's main" "$out" "FORWARD-PORT  warning: origin/main is the fork's copy"
 
 # A third line: `rel` is merged forward into the newer release branch `rel2`,
 # and `rel2` into main.
@@ -384,6 +403,13 @@ git -C "$Z" commit -qam 'vendor: Update vendored sources to duckdb/duckdb@bbbb22
 git -C "$Z" push -q -f origin "HEAD:refs/heads/v9.9-z-fwd-green" "HEAD:refs/heads/v9.9-z-fwd-dev"
 out=$(ready)
 has "the forward's own vendor commit is" "$out" "CUTOVER  v9.9-z-fwd covers v9.9-z's green"
+hasnt "  above the canonical main, unwarned" "$out" "v9.9-z-fwd: warning"
+# The canonical repository out of reach: the `main` the last run fetched is no
+# bound, as for a release branch, and the fork's copy answers, said so.
+git remote set-url canon "$SCRATCH/unreachable.git"
+out=$(ready)
+git remote set-url canon "$CANON"
+has "a canonical main this run could not fetch is not the bound" "$out" "v9.9-z-fwd: warning: origin/main is the fork's copy"
 
 echo "=== 11. a release-branch forward is counted above that branch"
 # The declaration names `v9.9-r` releasing from `rbr`. The canonical `rbr` takes
@@ -429,7 +455,7 @@ has "the fork's copy of the release branch as the bound is warned about" "$out" 
 out=$(UPSTREAM_URL=$UP scripts/series-check.sh v9.9-z-fwd --canonical '' 2>&1)
 has "and so is the fork's main" "$out" "v9.9-z-fwd: warning: origin/main is the fork's copy"
 out=$(UPSTREAM_URL=$UP scripts/series-check.sh v9.9-z --canonical '' 2>&1)
-hasnt "and a series that is no forward draws no warning" "$out" "is the fork's copy"
+hasnt "and a series that is no forward draws no warning about coverage" "$out" "v9.9-z: warning"
 git push -q origin :refs/heads/rbr
 git update-ref -d refs/remotes/origin/rbr
 out=$(UPSTREAM_URL=$UP scripts/series-check.sh v9.9-r-fwd --canonical '' 2>&1)
