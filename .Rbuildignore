@@ -19,6 +19,7 @@ tests/regression
 ^scripts$
 ^Makefile$
 ^\.clang-format$
+^\.clang-format-ignore$
 ^\.ccache$
 ^revdep$
 ^\.git$
