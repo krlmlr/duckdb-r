@@ -61,7 +61,8 @@
 #  18. A refused deletion whose remote cannot be read back is reported as in a state the run does not know,
 #      not as moved, with the line that reads each ref, and the run exits 9.
 #  19. A series whose `releases_from` in `main`'s scripts/series.yaml is a release branch is reviewed against that branch,
-#      read from the canonical repository, else from the fork's mirror, else against `main`, each said so.
+#      read from the canonical repository, else from the fork's copy, which nothing keeps level, else against `main`, each said so;
+#      with --canonical '' the fork's copy is read, and said so too.
 # Every run of the cutover has its stdin closed, and none of them calls `gh`, which the last check reads.
 #
 # Usage:
@@ -1061,16 +1062,27 @@ has "the review is against the release branch in the canonical repository" "$out
   "review: what v9.9-x-fwd-green changes against v9.9-x-rel ${REL:0:7}, outside the engine"
 has "so it shows what the release branch has and the forward lacks" "$(cat "$OUT/review.stat")" "R/rel.R"
 hasnt "and not what only main changed" "$(cat "$OUT/review.stat")" "scripts/series.yaml"
-# The canonical repository without the branch: the fork's mirror of it, said so.
+# The canonical repository without the branch: the fork's copy of it, said so.
 git push -q upstream :refs/heads/v9.9-x-rel
 git push -q origin "$REL:refs/heads/v9.9-x-rel"
 out=$(run scripts/series-cutover.sh v9.9-x --prepare --out "$OUT")
 [ -z "${KEEP:-}" ] || echo "$out"
 has "without it in the canonical repository, the run finishes" "$out" "EXIT=0"
-has "it falls back to the fork's mirror, and says so" "$out" \
-  "could not read v9.9-x-rel from upstream; reviewing against the mirror origin/v9.9-x-rel"
+has "it falls back to the fork's copy, and says so" "$out" \
+  "could not read v9.9-x-rel from upstream; reviewing against the fork's copy origin/v9.9-x-rel, which nothing keeps level."
 has "and reviews against it" "$out" \
   "review: what v9.9-x-fwd-green changes against v9.9-x-rel ${REL:0:7}, outside the engine"
+# No canonical repository at all: the fork's `main` declares the branch, and the fork's copy is read, said so as well.
+FORK_MAIN=$(git rev-parse refs/remotes/origin/main)
+git push -q -f origin "$DECL:refs/heads/main"
+out=$(run scripts/series-cutover.sh v9.9-x --prepare --out "$OUT" --canonical '')
+[ -z "${KEEP:-}" ] || echo "$out"
+has "with --canonical '', the run finishes" "$out" "EXIT=0"
+has "it reads the fork's copy, and says so" "$out" \
+  "no canonical repository (--canonical ''); reviewing against the fork's copy origin/v9.9-x-rel, which nothing keeps level."
+has "and reviews against it" "$out" \
+  "review: what v9.9-x-fwd-green changes against v9.9-x-rel ${REL:0:7}, outside the engine"
+git push -q -f origin "$FORK_MAIN:refs/heads/main"
 # Neither: `main`, said so.
 git push -q origin :refs/heads/v9.9-x-rel
 out=$(run scripts/series-cutover.sh v9.9-x --prepare --out "$OUT")
