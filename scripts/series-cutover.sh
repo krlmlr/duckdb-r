@@ -217,7 +217,7 @@ pull_heads=$(git ls-remote "$remote" 'refs/pull/*/head') || {
 }
 
 # `main`, whose scripts/series.yaml names the branch the review is against, is the canonical repository's;
-# nothing keeps the fork's copy level with it
+# the fork's `main` is a branch of its own, not a copy, and nothing keeps the two level
 # (handbook/branches/mirrors/README.md). The two greens there are what the pins, the move and the cleanup read.
 # The repository is read once, and only what that read listed is fetched:
 # a tracking ref an earlier fetch left is dropped where the read did not list it,
@@ -523,8 +523,11 @@ if [ -n "$rf" ] && [ "$rf" != main ]; then
     git fetch -q "$canonical" "+refs/heads/$rf:refs/remotes/$canonical/$rf" 2>/dev/null; then
     base_name=$rf base_ref="refs/remotes/$canonical/$rf"
   elif git rev-parse -q --verify "refs/remotes/$remote/$rf" >/dev/null; then
-    [ -z "$canonical" ] ||
-      echo "Warning: could not read $rf from $canonical; reviewing against the mirror $remote/$rf, which nothing keeps level."
+    if [ -n "$canonical" ]; then
+      echo "Warning: could not read $rf from $canonical; reviewing against the fork's copy $remote/$rf, which nothing keeps level."
+    else
+      echo "Warning: no canonical repository (--canonical ''); reviewing against the fork's copy $remote/$rf, which nothing keeps level."
+    fi
     base_name=$rf base_ref="refs/remotes/$remote/$rf"
   else
     echo "Warning: could not read $rf, the branch $S releases from, from ${canonical:+$canonical or }$remote; reviewing against main."
