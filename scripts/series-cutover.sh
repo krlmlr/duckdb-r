@@ -217,7 +217,7 @@ pull_heads=$(git ls-remote "$remote" 'refs/pull/*/head') || {
 }
 
 # `main`, whose scripts/series.yaml names the branch the review is against, is the canonical repository's;
-# the fork's mirror may lag by a cycle
+# nothing keeps the fork's copy level with it
 # (handbook/branches/mirrors/README.md). The two greens there are what the pins, the move and the cleanup read.
 # The repository is read once, and only what that read listed is fetched:
 # a tracking ref an earlier fetch left is dropped where the read did not list it,
