@@ -34,6 +34,10 @@
 #   8. The branch a series releases from, read off a declaration: a row's
 #      `releases_from`, quoted or bare, the same row for its forward, and
 #      nothing for a row that declares none or a series no row names.
+#   9. Where a release branch is read, and which copy that is: the canonical
+#      copy this call fetched, else the fork's, said to be the fork's also
+#      where the canonical name is the fork's remote, and never a canonical
+#      tracking ref an earlier fetch left.
 #
 # The engine's own formats are the block right below the helpers: what a tree
 # holds for `series_engine_of()` and `series_stamped_version()` to read, where
@@ -377,6 +381,38 @@ is "its forward reads the same row" "$(series_releases_from rel-fwd <<<"$declara
 is "a row that declares none" "$(series_releases_from dev <<<"$declaration")" ""
 is "a row that declares main" "$(series_releases_from tip <<<"$declaration")" main
 is "a series no row names" "$(series_releases_from gone <<<"$declaration")" ""
+
+echo "--- 9. where a release branch is read"
+RB=$SCRATCH/rb
+for r in canon fork; do git init -q --bare -b main "$RB/$r.git"; done
+git init -q -b main "$RB/work"
+cd "$RB/work"
+git config user.name Test
+git config user.email test@example.invalid
+git commit -q --allow-empty -m "chore: The fork's copy"
+FORK_TIP=$(git rev-parse HEAD)
+git commit -q --allow-empty -m 'fix: On the canonical branch only'
+CANON_TIP=$(git rev-parse HEAD)
+git remote add canon "$RB/canon.git"
+git remote add origin "$RB/fork.git"
+git push -q canon "$CANON_TIP:refs/heads/v9.9-x"
+git push -q origin "$FORK_TIP:refs/heads/v9.9-x"
+git fetch -q origin
+is "the canonical copy, fetched by the call" "$(series_release_branch_ref canon origin v9.9-x)" "canonical refs/remotes/canon/v9.9-x"
+is "  and at the canonical tip" "$(git rev-parse refs/remotes/canon/v9.9-x)" "$CANON_TIP"
+is "no canonical name reads the fork's copy" "$(series_release_branch_ref '' origin v9.9-x)" "fork refs/remotes/origin/v9.9-x"
+is "a canonical remote that is not there reads the fork's copy" "$(series_release_branch_ref gone origin v9.9-x)" \
+  "fork refs/remotes/origin/v9.9-x"
+git remote set-url canon "$RB/unreachable.git"
+is "an unreachable one reads the fork's copy, not the tracking ref left" "$(series_release_branch_ref canon origin v9.9-x)" \
+  "fork refs/remotes/origin/v9.9-x"
+git remote set-url origin "$RB/unreachable.git"
+is "the fork's remote named as canonical, unreachable, is the fork's copy" "$(series_release_branch_ref origin origin v9.9-x)" \
+  "fork refs/remotes/origin/v9.9-x"
+git remote set-url origin "$RB/fork.git"
+is "reachable, it is the canonical copy" "$(series_release_branch_ref origin origin v9.9-x)" "canonical refs/remotes/origin/v9.9-x"
+is "a branch neither copy holds is nothing" "$(series_release_branch_ref canon origin v9.9-gone)" ""
+cd "$SCRATCH"
 
 echo
 echo "$pass passed, $fail failed"

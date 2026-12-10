@@ -216,10 +216,15 @@ Everything else is an option, spelled identically in all of them:
   An empty `SERIES_CANONICAL` turns the mirroring off; an unset one does not.
   Only `series-advance.sh`, `series-cutover.sh` and `series-land.sh` (its
   `--review --push`, and the fast-forward of `main` it prints) write one;
-  `series-port.sh`, `series-check.sh` and `series-land.sh` read `main` from it,
-  and fall back to the fork's copy with a word on stderr when they cannot,
-  and `series-prune.sh` reads the forward green's copy from it
-  ([`branches/mirrors/`](/handbook/branches/mirrors/README.md)).
+  `series-port.sh`, `series-check.sh` and `series-land.sh` read `main` from it.
+  The first two fall back to the fork's copy when they cannot,
+  `series-port.sh` with a word on stderr unless the canonical name is empty,
+  `series-check.sh` with one on stdout for a forward's coverage and its forward-port walk,
+  and without one for `main`'s declaration and tests,
+  though a copy of `main` that lacks the declaration skews its report to call the line undeclared,
+  and `series-land.sh` stops instead.
+  `series-prune.sh` reads the forward green's copy from it
+  ([`branches/mirrors/`](/handbook/branches/mirrors/README.md) says what each read says).
 * `-h`, `--help` — the usage, on stdout, exit 0, before the script
   touches git.
 * Anything else beginning with `-`, an option missing its value, or a

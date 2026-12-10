@@ -27,8 +27,11 @@
 #      rerun names the same port. --apply of one that changes only engine
 #      paths says there is nothing to port and picks nothing.
 #   7. A series whose `releases_from` names a release branch takes its R side
-#      from that branch and not from `main`; one declared `stale: true` is
-#      frozen, its forward with it; one releasing from `main` takes `main`'s.
+#      from that branch and not from `main`, from the fork's copy where the
+#      canonical repository lacks it or none is named, said so for each, also
+#      where the canonical remote named is the fork's own; one
+#      declared `stale: true` is frozen, its forward with it; one releasing
+#      from `main` takes `main`'s.
 #   8. --apply keeps the series' NEWS.md on every pick. A commit that brings
 #      code and a NEWS.md entry applies cleanly after `main` has renamed the
 #      section the series carries too, under its own author and trailer, and
@@ -288,6 +291,40 @@ out_rel=$(scripts/series-port.sh s 2>&1)
 hasnt "a line on its own release branch is not frozen" "$out_rel" "frozen"
 has "it is offered that branch's fix" "$out_rel" 'A fix on the release branch'
 hasnt "and not main's R side" "$out_rel" 'An ordinary commit the series lacks'
+
+# Without the branch in the canonical repository, the fork's copy answers, and is said to be one.
+git push -q origin s-baseline:refs/heads/s-baseline
+git fetch -q origin +refs/heads/s-baseline:refs/remotes/origin/s-baseline
+git push -q upstream :refs/heads/s-baseline
+out_copy=$(scripts/series-port.sh s 2>&1)
+[ -z "${KEEP:-}" ] || echo "$out_copy"
+has "without it upstream, the fork's copy is said to be one" "$out_copy" \
+  "could not read s-baseline from 'upstream'; falling back to the fork's copy origin/s-baseline, which nothing keeps level"
+has "  and still offers that branch's fix" "$out_copy" 'A fix on the release branch'
+# With no canonical repository named, the fork's `main` declares the line, and the
+# fork's copy of the branch is read, said so without claiming a failed read.
+fork_main=$(git ls-remote origin refs/heads/main | cut -f1)
+git push -q -f origin main:refs/heads/main
+out_none=$(scripts/series-port.sh s --canonical '' 2>&1)
+[ -z "${KEEP:-}" ] || echo "$out_none"
+has "with --canonical '', the fork's copy is said to be the only one" "$out_none" \
+  "no canonical repository (--canonical ''); reading the fork's copy origin/s-baseline, which nothing keeps level"
+hasnt "  and not that a canonical read failed" "$out_none" "could not read s-baseline from"
+has "  and still offers that branch's fix" "$out_none" 'A fix on the release branch'
+# With the fork's own remote named as the canonical one, a failed fetch of the branch
+# falls back onto the copy an earlier fetch left, under the same remote's name,
+# and is said to be the fork's copy, not passed off as the canonical one.
+git push -q origin :refs/heads/s-baseline
+git update-ref refs/remotes/origin/s-baseline s-baseline
+out_self=$(scripts/series-port.sh s --canonical origin 2>&1)
+[ -z "${KEEP:-}" ] || echo "$out_self"
+has "with --canonical origin and the branch gone there, the fork's copy is said to be one" "$out_self" \
+  "could not read s-baseline from 'origin'; falling back to the fork's copy origin/s-baseline, which nothing keeps level"
+has "  and still offers that branch's fix" "$out_self" 'A fix on the release branch'
+git push -q -f origin "$fork_main:refs/heads/main"
+git fetch -q origin
+git push -q upstream s-baseline:refs/heads/s-baseline
+git update-ref -d refs/remotes/origin/s-baseline
 
 echo
 echo "series-port.sh: a stale line"

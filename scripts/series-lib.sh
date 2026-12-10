@@ -259,6 +259,23 @@ series_releases_from() { # <series> < series.yaml -> the branch, or empty
   END { flush() }'
 }
 
+# Where a release branch is read: the canonical repository's copy, fetched by
+# this call, else the fork's copy, which nothing keeps level
+# (handbook/branches/mirrors/README.md); nothing when neither can be read. An
+# empty <canonical> reads the fork's copy alone. A canonical tracking ref an
+# earlier fetch left is never read, since the branch may have moved or gone
+# since. Printed as `canonical <ref>` or `fork <ref>`, so the caller tells the
+# copies apart without matching the ref, which names the same remote for both
+# where <canonical> is <remote>; the caller says which it read, in its own words.
+series_release_branch_ref() { # <canonical or empty> <remote> <branch> -> `canonical|fork <ref>`, nothing when none
+  if [ -n "$1" ] && git remote get-url "$1" >/dev/null 2>&1 &&
+    git fetch -q "$1" "+refs/heads/$3:refs/remotes/$1/$3" 2>/dev/null; then
+    echo "canonical refs/remotes/$1/$3"
+  elif git rev-parse -q --verify "refs/remotes/$2/$3" >/dev/null; then
+    echo "fork refs/remotes/$2/$3"
+  fi
+}
+
 # The GitHub repository a remote names, `owner/repo`, for `gh api`; empty for a
 # remote that is not on GitHub. `git config remote.<name>.github <owner>/<repo>`
 # comes first, so a remote whose URL names no repository can still name one: a

@@ -102,7 +102,9 @@ git fetch -q upstream main
 ```
 
 * `upstream` is the canonical repository, the same remote `--canonical` takes everywhere;
-  every read of `main` a firing makes takes that ref, and a checkout that cannot reach it says so and falls back to the fork's mirror.
+  every read of `main` a firing makes takes that ref,
+  and a checkout that cannot reach it falls back to the fork's copy, which nothing keeps level;
+  [`branches/mirrors/`](/handbook/branches/mirrors/README.md) says which scripts say so, and `series-land.sh` stops instead.
   A shallow or single-branch clone enumerates zero series or answers wrong; the scripts refuse one without tags.
 * **Establish how this firing reads results, once**:
   list the most recent `each-rcc` runs.
