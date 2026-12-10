@@ -28,7 +28,8 @@
 #      paths says there is nothing to port and picks nothing.
 #   7. A series whose `releases_from` names a release branch takes its R side
 #      from that branch and not from `main`, from the fork's copy where the
-#      canonical repository lacks it or none is named, said so for each; one
+#      canonical repository lacks it or none is named, said so for each, also
+#      where the canonical remote named is the fork's own; one
 #      declared `stale: true` is frozen, its forward with it; one releasing
 #      from `main` takes `main`'s.
 #   8. --apply keeps the series' NEWS.md on every pick. A commit that brings
@@ -310,10 +311,19 @@ has "with --canonical '', the fork's copy is said to be the only one" "$out_none
   "no canonical repository (--canonical ''); reading the fork's copy origin/s-baseline, which nothing keeps level"
 hasnt "  and not that a canonical read failed" "$out_none" "could not read s-baseline from"
 has "  and still offers that branch's fix" "$out_none" 'A fix on the release branch'
+# With the fork's own remote named as the canonical one, a failed fetch of the branch
+# falls back onto the copy an earlier fetch left, under the same remote's name,
+# and is said to be the fork's copy, not passed off as the canonical one.
+git push -q origin :refs/heads/s-baseline
+git update-ref refs/remotes/origin/s-baseline s-baseline
+out_self=$(scripts/series-port.sh s --canonical origin 2>&1)
+[ -z "${KEEP:-}" ] || echo "$out_self"
+has "with --canonical origin and the branch gone there, the fork's copy is said to be one" "$out_self" \
+  "could not read s-baseline from 'origin'; falling back to the fork's copy origin/s-baseline, which nothing keeps level"
+has "  and still offers that branch's fix" "$out_self" 'A fix on the release branch'
 git push -q -f origin "$fork_main:refs/heads/main"
 git fetch -q origin
 git push -q upstream s-baseline:refs/heads/s-baseline
-git push -q origin :refs/heads/s-baseline
 git update-ref -d refs/remotes/origin/s-baseline
 
 echo
