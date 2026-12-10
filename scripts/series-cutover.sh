@@ -519,10 +519,11 @@ echo
 base_name=main base_ref=$main_ref
 rf=$({ git show "$main_ref:scripts/series.yaml" 2>/dev/null || true; } | series_releases_from "$S")
 if [ -n "$rf" ] && [ "$rf" != main ]; then
-  if [ -n "$canon_read" ] &&
-    git fetch -q "$canonical" "+refs/heads/$rf:refs/remotes/$canonical/$rf" 2>/dev/null; then
-    base_name=$rf base_ref="refs/remotes/$canonical/$rf"
-  elif git rev-parse -q --verify "refs/remotes/$remote/$rf" >/dev/null; then
+  # The canonical repository only where it was read above (series_release_branch_ref, scripts/series-lib.sh).
+  ref=$(series_release_branch_ref "${canon_read:+$canonical}" "$remote" "$rf")
+  if [ -n "$canon_read" ] && [ "$ref" = "refs/remotes/$canonical/$rf" ]; then
+    base_name=$rf base_ref=$ref
+  elif [ -n "$ref" ]; then
     if [ -n "$canonical" ]; then
       echo "Warning: could not read $rf from $canonical; reviewing against the fork's copy $remote/$rf, which nothing keeps level."
     else

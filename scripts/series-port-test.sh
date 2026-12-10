@@ -27,7 +27,8 @@
 #      rerun names the same port. --apply of one that changes only engine
 #      paths says there is nothing to port and picks nothing.
 #   7. A series whose `releases_from` names a release branch takes its R side
-#      from that branch and not from `main`; one declared `stale: true` is
+#      from that branch and not from `main`, from the fork's copy where the
+#      canonical repository lacks it, said so; one declared `stale: true` is
 #      frozen, its forward with it; one releasing from `main` takes `main`'s.
 #   8. --apply keeps the series' NEWS.md on every pick. A commit that brings
 #      code and a NEWS.md entry applies cleanly after `main` has renamed the
@@ -288,6 +289,19 @@ out_rel=$(scripts/series-port.sh s 2>&1)
 hasnt "a line on its own release branch is not frozen" "$out_rel" "frozen"
 has "it is offered that branch's fix" "$out_rel" 'A fix on the release branch'
 hasnt "and not main's R side" "$out_rel" 'An ordinary commit the series lacks'
+
+# Without the branch in the canonical repository, the fork's copy answers, and is said to be one.
+git push -q origin s-baseline:refs/heads/s-baseline
+git fetch -q origin +refs/heads/s-baseline:refs/remotes/origin/s-baseline
+git push -q upstream :refs/heads/s-baseline
+out_copy=$(scripts/series-port.sh s 2>&1)
+[ -z "${KEEP:-}" ] || echo "$out_copy"
+has "without it upstream, the fork's copy is said to be one" "$out_copy" \
+  "could not read s-baseline from 'upstream'; falling back to the fork's copy origin/s-baseline, which nothing keeps level"
+has "  and still offers that branch's fix" "$out_copy" 'A fix on the release branch'
+git push -q upstream s-baseline:refs/heads/s-baseline
+git push -q origin :refs/heads/s-baseline
+git update-ref -d refs/remotes/origin/s-baseline
 
 echo
 echo "series-port.sh: a stale line"

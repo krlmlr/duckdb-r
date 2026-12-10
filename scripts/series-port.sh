@@ -285,17 +285,16 @@ rf=$({ git show "$main:scripts/series.yaml" 2>/dev/null || true; } | series_rele
 stale=$(row_field "${S%-fwd}" stale | head -n 1)
 src=$main src_name=main
 if [ -n "$rf" ] && [ "$rf" != main ]; then
-  src_name=$rf src=''
-  if [ -n "$canonical" ] && git remote get-url "$canonical" >/dev/null 2>&1 &&
-    git fetch -q "$canonical" "+refs/heads/$rf:refs/remotes/$canonical/$rf" 2>/dev/null; then
-    src="$canonical/$rf"
-  elif git rev-parse -q --verify "refs/remotes/$remote/$rf" >/dev/null; then
-    echo "Warning: could not read $rf from '$canonical'; falling back to the mirror $remote/$rf" >&2
-    src="$remote/$rf"
-  else
-    echo "Error: $S: could not read $rf, the branch it releases from, from '$canonical' or the mirror $remote/$rf;" >&2
+  src_name=$rf
+  src=$(series_release_branch_ref "$canonical" "$remote" "$rf")
+  if [ -z "$src" ]; then
+    echo "Error: $S: could not read $rf, the branch it releases from, from '$canonical' or the fork's copy $remote/$rf;" >&2
     echo "  nothing was ported or synced" >&2
     exit 1
+  elif [ -z "$canonical" ]; then
+    echo "Warning: no canonical repository (--canonical ''); reading the fork's copy $remote/$rf, which nothing keeps level" >&2
+  elif [ "$src" != "refs/remotes/$canonical/$rf" ]; then
+    echo "Warning: could not read $rf from '$canonical'; falling back to the fork's copy $remote/$rf, which nothing keeps level" >&2
   fi
 fi
 
