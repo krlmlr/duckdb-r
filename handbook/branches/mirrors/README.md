@@ -24,10 +24,15 @@ No badge reads it, or any other copy:
 `main` and the branch a series releases from are fetched from the remote `--canonical` names,
 and the fork's copy is the fallback
 ([`operations/vendoring/series-loop/`](/handbook/operations/vendoring/series-loop/README.md)).
-[`scripts/series-port.sh`](/scripts/series-port.sh) says so on stderr.
-[`scripts/series-check.sh`](/scripts/series-check.sh) and the `--prepare` of [`scripts/series-cutover.sh`](/scripts/series-cutover.sh)
-say so on stdout among the rest of their report, for a release branch's copy;
-`series-check.sh` reads the fork's `main` without a word.
+[`scripts/series-port.sh`](/scripts/series-port.sh) says so on stderr for a release branch's copy,
+and for the fork's `main` unless the canonical name is empty.
+[`scripts/series-check.sh`](/scripts/series-check.sh) says so on stdout among the rest of its report
+where it counts a forward's coverage above the fork's copy, of `main` or of a release branch.
+Its other reads of the fork's copies are silent: `main`'s declaration and tests, and the forward-port walk's branches.
+[`scripts/series-cutover.sh`](/scripts/series-cutover.sh) says so on stdout where its review falls back onto a release branch's copy,
+and falls back onto the fork's `main` without a word about it.
+[`scripts/series-cutover-stack.sh`](/scripts/series-cutover-stack.sh) takes no `--canonical` and reads no canonical branch:
+where a `-dev` has no seed, it takes its base from the fork's `main`, without a word.
 A fallback onto a release branch's copy reads a tip that only ages from here.
 A read of the canonical `main` now misses what the fork's `main` carries beyond it,
 and the tooling sync takes the tree it reads verbatim,
