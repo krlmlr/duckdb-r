@@ -321,6 +321,8 @@ else
   flavor_re='^chore: Update (flavor patch|version) to '
   # A `-dev` without a seed takes its base from the branch the series releases from,
   # as scripts/series-cutover.sh reviews against, read in the fork; resolved once, and only where a seed is missing.
+  # The fork's copies of `main` and of that branch are ones nothing keeps level with the canonical ones:
+  # they may be stale or ahead (handbook/branches/mirrors/README.md).
   on=''
   if [ -z "$(series_seed_of "${HEAD_OF[$S-dev]}")" ] || [ -z "$(series_seed_of "${HEAD_OF[$S-fwd-dev]}")" ]; then
     if git fetch -q "$remote" "+refs/heads/main:refs/remotes/$remote/main"; then
