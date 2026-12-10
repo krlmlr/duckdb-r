@@ -31,6 +31,9 @@
 #   7. A forward merge that conflicts in the engine, the version file and the
 #      Makevars, adds an engine file and deletes a patch the other side changed
 #      keeps this side's engine byte for byte, and merges the R side.
+#   8. The branch a series releases from, read off a declaration: a row's
+#      `releases_from`, quoted or bare, the same row for its forward, and
+#      nothing for a row that declares none or a series no row names.
 #
 # The engine's own formats are the block right below the helpers: what a tree
 # holds for `series_engine_of()` and `series_stamped_version()` to read, where
@@ -352,6 +355,28 @@ git commit -qm 'Merge rel forward'
 is "the engine is byte for byte this side's" "$(git ls-tree -r HEAD -- "${series_strand[@]}" "${series_makevars[@]}")" "$engine_before"
 is "and the merge has both parents" "$(git rev-list --parents -n 1 HEAD | wc -w)" 3
 cd "$SCRATCH"
+
+echo "--- 8. the branch a series releases from"
+declaration='flavors:
+  - flavor: duckdb.rel
+    kind: dev
+    series: rel
+    releases_from: "v9.9-branch"
+
+  - flavor: duckdb.dev
+    kind: dev
+    series: dev
+
+  - flavor: duckdb.tip
+    kind: dev
+    series: tip
+    releases_from: main
+'
+is "a row that declares it" "$(series_releases_from rel <<<"$declaration")" v9.9-branch
+is "its forward reads the same row" "$(series_releases_from rel-fwd <<<"$declaration")" v9.9-branch
+is "a row that declares none" "$(series_releases_from dev <<<"$declaration")" ""
+is "a row that declares main" "$(series_releases_from tip <<<"$declaration")" main
+is "a series no row names" "$(series_releases_from gone <<<"$declaration")" ""
 
 echo
 echo "$pass passed, $fail failed"
