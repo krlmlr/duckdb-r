@@ -36,8 +36,11 @@ where it counts a forward's coverage above the fork's copy, of `main` or of a re
 and where its forward-port walk reads the fork's copy of a branch.
 Its reads of `main` for the declaration and the tests are silent,
 and they take the canonical `main` an earlier fetch left before the fork's copy, since `main` is never deleted.
-`series-cutover.sh` says so on stdout where its review falls back onto a release branch's copy,
-and falls back onto the fork's `main` without a word about it.
+`series-cutover.sh` says so on stdout where its review falls back onto a release branch's copy.
+Where the canonical remote is missing or cannot be read, `--confirm` refuses,
+and `--prepare` reads the fork's `main` and warns on stdout, listing it among what `--confirm` would refuse on,
+though the warning names the canonical copy of green and not `main`;
+where the canonical repository was read and holds no `main`, it reads the fork's `main` without a word.
 [`scripts/series-land.sh`](/scripts/series-land.sh) reads both from the canonical repository alone, and stops where it cannot.
 [`scripts/series-cutover-stack.sh`](/scripts/series-cutover-stack.sh) takes no `--canonical` and reads no canonical branch:
 where a `-dev` has no seed, it takes its base from the fork's `main`, without a word.
