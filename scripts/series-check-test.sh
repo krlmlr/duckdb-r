@@ -36,8 +36,9 @@
 #      lacks is no coverage, and the forward's own vendor commit is.
 #  11. A forward of a series releasing from a release branch is counted above
 #      that branch's canonical copy, so a landing there is no coverage either;
-#      the fork's copy as the bound is warned about, and no bound at all is
-#      reported as missing data.
+#      the fork's copy as the bound is warned about, also where the canonical
+#      repository no longer holds the branch an earlier run fetched, and no
+#      bound at all is reported as missing data.
 #
 # Usage:
 #   scripts/series-check-test.sh
@@ -410,6 +411,15 @@ git push -q origin "$RB0:refs/heads/rbr" "$RG:refs/heads/v9.9-r-green" "$RG:refs
 out=$(UPSTREAM_URL=$UP scripts/series-check.sh v9.9-r-fwd --canonical canon 2>&1)
 hasnt "a landing on the release branch is no coverage" "$out" "CUTOVER  v9.9-r-fwd"
 hasnt "and the canonical bound draws no warning" "$out" "readiness may over-count"
+
+# The branch gone from the canonical repository: the tracking ref the last run
+# fetched is not read again, and the fork's copy answers, said so.
+STALE=$(git rev-parse refs/remotes/canon/rbr)
+git push -q canon :refs/heads/rbr
+git update-ref refs/remotes/canon/rbr "$STALE"
+out=$(UPSTREAM_URL=$UP scripts/series-check.sh v9.9-r-fwd --canonical canon 2>&1)
+has "a branch the canonical repository no longer holds is read from the fork's copy" "$out" \
+  "v9.9-r-fwd: warning: origin/rbr is the fork's copy"
 
 # Without the canonical repository the fork's copies answer, the declaration
 # included, and each is said to be one.

@@ -24,6 +24,7 @@ No badge reads it, or any other copy:
 `main` and the branch a series releases from are fetched from the remote `--canonical` names,
 and the fork's copy is the fallback
 ([`operations/vendoring/series-loop/`](/handbook/operations/vendoring/series-loop/README.md)).
+`series_release_branch_ref()` in [`scripts/series-lib.sh`](/scripts/series-lib.sh) is that read of a release branch for every script below.
 [`scripts/series-port.sh`](/scripts/series-port.sh) says so on stderr.
 [`scripts/series-check.sh`](/scripts/series-check.sh) and the `--prepare` of [`scripts/series-cutover.sh`](/scripts/series-cutover.sh)
 say so on stdout among the rest of their report, for a release branch's copy;

@@ -540,39 +540,17 @@ for r in ${canonical:+"refs/remotes/$canonical/main"} "refs/remotes/$remote/main
   if git rev-parse -q --verify "$r" >/dev/null; then main_ref=$r; break; fi
 done
 
-# The branch a series releases from, as the declaration names it; `main` when
-# it names none. A forward is seeded on that branch (series-forward/SKILL.md).
-releases_from_of() { # <series> -> branch
-  local rf
-  rf=$({ declaration 2>/dev/null || true; } | awk -v s="$1" '
-    function val(v) { gsub(/["'"'"']/, "", v); return v }
-    /^  - / { if (ser == s) print x; ser = ""; x = "" }
-    /^    series:/ { ser = val($2) }
-    /^    releases_from:/ { x = val($2) }
-    END { if (ser == s) print x }' | head -n 1)
-  echo "${rf:-main}"
-}
-
-# The mainline a forward's coverage is counted above: the canonical copy of the
-# branch its series releases from, the fork's copy where the canonical one
-# cannot be read, and empty when neither is. The caller warns about a fork's
+# The mainline a forward's coverage is counted above: `main` where its series'
+# `releases_from` in the declaration says `main` or nothing (series_releases_from),
+# otherwise the branch it names, read as series_release_branch_ref reads it
+# (scripts/series-lib.sh), and empty when neither copy is. A forward is seeded
+# on that branch (series-forward/SKILL.md). The caller warns about a fork's
 # copy and reports an empty bound as missing data.
-coverage_bound() { # <series> -> ref, empty when none
-  local rf
-  rf=$(releases_from_of "$1")
-  if [ "$rf" = main ]; then
+coverage_bound() { # <branch> -> ref, empty when none
+  if [ "$1" = main ]; then
     echo "$main_ref"
-    return 0
-  fi
-  if [ -n "$canonical" ] && git remote get-url "$canonical" >/dev/null 2>&1; then
-    git fetch -q "$canonical" "+refs/heads/$rf:refs/remotes/$canonical/$rf" 2>/dev/null || true
-    if git rev-parse -q --verify "refs/remotes/$canonical/$rf" >/dev/null; then
-      echo "refs/remotes/$canonical/$rf"
-      return 0
-    fi
-  fi
-  if git rev-parse -q --verify "refs/remotes/$remote/$rf" >/dev/null; then
-    echo "refs/remotes/$remote/$rf"
+  else
+    series_release_branch_ref "$canonical" "$remote" "$1"
   fi
 }
 
@@ -621,9 +599,11 @@ for S in "${series[@]}"; do
       # it leaves early, and under `pipefail` the SIGPIPE it hands its writer would read as a failed test.
       # `grep -E` reads its input whole, so `git log` may feed it.
       fwd_vendored=''
-      bound=$(coverage_bound "$base")
+      rf=$({ declaration 2>/dev/null || true; } | series_releases_from "$base")
+      rf=${rf:-main}
+      bound=$(coverage_bound "$rf")
       if [ -z "$bound" ]; then
-        echo "$S: could not read $(releases_from_of "$base"), the branch $base releases from, from '$canonical' or $remote;"
+        echo "$S: could not read $rf, the branch $base releases from, from '$canonical' or $remote;"
         echo "          no CUTOVER line below means missing data, not a clean result"
       else
         case "$bound" in
