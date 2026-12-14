@@ -18,7 +18,7 @@ site on events other than a push, and deploys — via
 `pkgdown::deploy_to_branch()` — only on a push whose check succeeded,
 on the reasoning that a broken package's website is worse than a stale
 one. The standalone [`pkgdown.yaml`](/.github/workflows/pkgdown.yaml)
-serves `docs*` and `cran-*` branches and manual dispatch.
+serves `docs*` branches, three-component release branches (`release-X.Y.Z`, `claude/release-X.Y.Z`) and manual dispatch.
 `pkgdown` is also one of the per-commit gates
 ([`ci/per-commit/contract/`](/handbook/operations/ci/per-commit/contract/README.md)),
 so the site building is checked far more often than it is published.
@@ -26,6 +26,7 @@ so the site building is checked far more often than it is published.
 **A development version deploys to `dev/`.**
 `development: mode: auto` in [`_pkgdown.yml`](/_pkgdown.yml) builds a version with four components into `dev/`.
 The deploys from `main` therefore leave the released site at the root, which is where the README links on CRAN point.
+The root is rebuilt as the released site by a deploy from a release branch or a manual dispatch at the release tag.
 
 **The site follows the reader's theme.**
 `template.light-switch` puts a light/dark/auto control in the navbar,
