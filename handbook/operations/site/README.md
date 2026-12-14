@@ -23,6 +23,10 @@ serves `docs*` and `cran-*` branches and manual dispatch.
 ([`ci/per-commit/contract/`](/handbook/operations/ci/per-commit/contract/README.md)),
 so the site building is checked far more often than it is published.
 
+**A development version deploys to `dev/`.**
+`development: mode: auto` in [`_pkgdown.yml`](/_pkgdown.yml) builds a version with four components into `dev/`.
+The deploys from `main` therefore leave the released site at the root, which is where the README links on CRAN point.
+
 **The site follows the reader's theme.**
 `template.light-switch` puts a light/dark/auto control in the navbar,
 and pkgdown resolves whichever the reader picks — `auto` included —
