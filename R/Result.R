@@ -85,11 +85,15 @@ check_result_open <- function(res, call = parent.frame()) {
   invisible(res)
 }
 
-duckdb_result <- function(connection, stmt_lst, arrow) {
+duckdb_result <- function(connection, stmt_lst, arrow, stream = FALSE) {
   env <- new.env(parent = emptyenv())
   env$rows_fetched <- 0
   env$open <- TRUE
   env$rows_affected <- 0
+  env$stream <- isTRUE(stream) && !arrow && is_stream_query(stmt_lst)
+  env$stream_result <- NULL
+  env$stream_eof <- FALSE
+  env$stream_interrupted <- FALSE
 
   res <- new(
     "duckdb_result",
@@ -99,24 +103,42 @@ duckdb_result <- function(connection, stmt_lst, arrow) {
     arrow = arrow
   )
 
-  if (stmt_lst$n_param == 0) {
-    if (arrow) {
-      query_result <- duckdb_execute(res)
-      new_res <- new(
-        "duckdb_result",
-        connection = connection,
-        stmt_lst = stmt_lst,
-        env = env,
-        arrow = arrow,
-        query_result = query_result
-      )
-      return(new_res)
-    } else {
-      duckdb_execute(res)
-    }
+  if (stmt_lst$n_param > 0) {
+    return(res)
   }
 
-  return(res)
+  if (arrow) {
+    query_result <- duckdb_execute(res)
+    return(new(
+      "duckdb_result",
+      connection = connection,
+      stmt_lst = stmt_lst,
+      env = env,
+      arrow = arrow,
+      query_result = query_result
+    ))
+  }
+
+  # Parameter-less statements execute eagerly, so side effects (INSERT ...
+  # RETURNING, SELECT nextval(), CALL ...) happen at dbSendQuery() time and
+  # dbExecute(), which never fetches, works. Only parameterized statements
+  # defer execution to dbBind()/first use. Under stream = TRUE, SELECT-shaped
+  # statements open a streaming result instead of materializing, so the
+  # deferred-allocation benefit is preserved where it matters.
+  if (env$stream) {
+    duckdb_stream_open(res)
+  } else {
+    duckdb_execute(res)
+  }
+
+  res
+}
+
+is_stream_query <- function(stmt_lst) {
+  # EXPLAIN results are tiny and wrapped in a bespoke class: keep them
+  # materialized. Everything that is not SELECT-shaped executes eagerly and
+  # computes rows_affected from the materialized result.
+  stmt_lst$type %in% c("SELECT", "RELATION")
 }
 
 duckdb_execute <- function(res) {
@@ -147,6 +169,99 @@ duckdb_execute_pending_bind <- function(res) {
     out <- do.call(rbind, out)
   }
   duckdb_post_execute(res, out)
+}
+
+# Open a streaming result (dbSendQuery(stream = TRUE)): at dbSendQuery() for a
+# statement without parameters, else at the first use after dbBind().
+# The query result stays in C++ as an externalptr, and dbFetch() pulls chunks
+# from it via rapi_stream_fetch(). res@env$resultset is never populated.
+duckdb_stream_open <- function(res) {
+  convert_opts <- duckdb_convert_opts_impl(
+    res@connection@convert_opts,
+    arrow = FALSE,
+    allow_stream_result = TRUE
+  )
+  if (is.null(res@env$pending_params)) {
+    res@env$stream_result <- rethrow_rapi_execute(
+      res@stmt_lst$ref,
+      convert_opts
+    )
+  } else {
+    # Taken before the run, as in duckdb_execute_pending_bind()
+    params <- res@env$pending_params
+    res@env$pending_params <- NULL
+    out <- rethrow_rapi_bind(res@stmt_lst$ref, params, convert_opts)
+    res@env$stream_result <- out[[1]]
+  }
+}
+
+duckdb_stream_fetch <- function(res, n) {
+  if (isTRUE(res@env$stream_interrupted)) {
+    abort(paste0(
+      "A fetch from this query result was interrupted, ",
+      "and the rows it had read are lost. Run the query again."
+    ))
+  }
+
+  if (is.null(res@env$stream_result)) {
+    duckdb_stream_open(res)
+  }
+
+  convert_opts <- duckdb_convert_opts_impl(
+    res@connection@convert_opts,
+    arrow = FALSE,
+    allow_stream_result = TRUE
+  )
+
+  # The glue marks the result when it catches an interrupt itself,
+  # but one that R raises once `.Call()` returns, or during the conversion
+  # below, drops the rows the call took off the result just as well:
+  # mark it here, so the next fetch fails the same way
+  # (plan/PLAN-streaming-results.md, T5).
+  # A fetch of no rows takes none to lose.
+  mark_interrupted <- function(cnd) {
+    if (n != 0) {
+      res@env$stream_interrupted <- TRUE
+    }
+  }
+  withCallingHandlers(
+    {
+      out <- rethrow_rapi_stream_fetch(res@env$stream_result, n, convert_opts)
+      df <- out$df
+      if (res@connection@convert_opts$tz_out_convert == "force") {
+        df <- tz_force(df, res@connection@convert_opts$timezone_out)
+      }
+    },
+    interrupt = mark_interrupted
+  )
+
+  if (out$eof) {
+    res@env$stream_eof <- TRUE
+  }
+  res@env$rows_fetched <- res@env$rows_fetched + nrow(df)
+  df
+}
+
+# Execute a statement whose parameters are bound but whose execution is still
+# pending: streaming results open their stream, everything else materializes
+# through the regular bind path.
+duckdb_execute_pending <- function(res) {
+  if (isTRUE(res@env$stream) && length(res@env$pending_params[[1]]) == 1) {
+    duckdb_stream_open(res)
+  } else {
+    duckdb_execute_pending_bind(res)
+  }
+}
+
+# Close a live stream (if any) so the connection is free for the next query.
+# Safe to call on results that never streamed.
+duckdb_stream_close <- function(res) {
+  if (!is.null(res@env$stream_result)) {
+    rethrow_rapi_stream_close(res@env$stream_result)
+    res@env$stream_result <- NULL
+  }
+  res@env$stream_eof <- FALSE
+  res@env$stream_interrupted <- FALSE
 }
 
 duckdb_post_execute <- function(res, out) {
