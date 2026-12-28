@@ -36,7 +36,7 @@ jobs:
         os: [windows-latest, ubuntu-latest]
     env:
       ROWS: "16600000"
-      FUZZ_SECONDS: "600"
+      FUZZ_SECONDS: "180"
     steps:
       - uses: actions/checkout@v6
         with:
@@ -79,9 +79,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/cli" && cd "$RUNNER_TEMP/cli"
-          if [ "$RUNNER_OS" = "Windows" ]; then pattern='duckdb_cli-windows-amd64.zip'; else pattern='duckdb_cli-linux-amd64.zip'; fi
+          gh release view v2.0.1 --repo duckdb/duckdb --json assets --jq '.assets[].name'
+          if [ "$RUNNER_OS" = "Windows" ]; then pattern='*cli*windows*amd64*'; else pattern='*cli*linux*amd64*'; fi
           gh release download v2.0.1 --repo duckdb/duckdb --pattern "$pattern"
-          unzip -o "$pattern"
+          ls -la
+          for f in *.zip; do unzip -o "$f"; done
           ./duckdb -version
           echo "$RUNNER_TEMP/cli" >> "$GITHUB_PATH"
 

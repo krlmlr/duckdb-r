@@ -125,7 +125,15 @@ run_variant <- function(name, command, command_args, timeout, input = NULL) {
   if (is.null(status)) {
     status <- 0L
   }
-  writeLines(utils::tail(out, 40))
+  writeLines(utils::tail(
+    out[
+      !grepl(
+        "extensions|secrets|Secrets|temporary directory|R session ends|duckdb_storage|Rtmp",
+        out
+      )
+    ],
+    60
+  ))
   verdict <- classify(as.integer(status), out)
   secs <- round(as.numeric(Sys.time() - t0, units = "secs"))
   cat(sprintf("VERDICT %s: %s (%d s)\n", name, verdict, secs))
@@ -185,6 +193,13 @@ if (identical(args[[1]], "--fuzz")) {
     iter <- iter + 1L
     f <- file.path(dir, "fuzz.duckdb")
     unlink(c(f, paste0(f, ".wal")))
+    # The statements of the current iteration, kept for the record of a failure.
+    log <- file.path(dir, "fuzz-last-iteration.sql")
+    unlink(log)
+    dbExecute <- function(con, sql) {
+      cat(sql, ";\n", file = log, append = TRUE)
+      DBI::dbExecute(con, sql)
+    }
     con <- dbConnect(duckdb::duckdb(), f)
     dbExecute(con, sprintf("SET threads = %d", sample(1:4, 1)))
     if (runif(1) < 0.5) {
@@ -291,7 +306,22 @@ write_sql <- function(file, stmts) {
 
 src <- sql_source(n)
 results <- list()
-add <- function(...) results[[length(results) + 1]] <<- run_variant(...)
+add <- function(...) {
+  r <- run_variant(...)
+  results[[length(results) + 1]] <<- r
+  invisible(r$verdict)
+}
+# After a FAULT, decode the Roaring segments of the file from its bytes and list the rejected run containers.
+decode <- function(verdict, db, table) {
+  if (identical(verdict, "FAULT")) {
+    add(
+      sprintf("decode %s", basename(db)),
+      rscript,
+      c(sub("repro[.]R$", "decode.R", script), db, table),
+      1800
+    )
+  }
+}
 
 # Sources: one written in a single statement, one "aged" by a session per batch (appends across checkpoints).
 ctas <- write_sql(
@@ -356,24 +386,27 @@ for (s in names(sources)) {
     sprintf("migrate-%s.sql", s),
     sql_migrate(old, src$names)
   )
-  add(
+  v <- add(
     sprintf("%s: read source with R 2.0.1", s),
     rscript,
     exec("-", old, verify_t, "ro"),
     900
   )
-  add(
+  decode(v, old, "t")
+  v <- add(
     sprintf("%s: migrate + CHECKPOINT with R 2.0.1", s),
     rscript,
     exec("-", path(sprintf("new-r-%s.duckdb", s)), migrate),
     1800
   )
-  add(
+  decode(v, old, "t")
+  v <- add(
     sprintf("%s: read migrated file with R 2.0.1", s),
     rscript,
     exec("-", path(sprintf("new-r-%s.duckdb", s)), verify_si, "ro"),
     900
   )
+  decode(v, path(sprintf("new-r-%s.duckdb", s)), "si")
   if (nzchar(cli)) {
     add(
       sprintf("%s: read source with CLI 2.0.1", s),
@@ -403,12 +436,13 @@ for (s in names(sources)) {
   }
 }
 if (fuzz_secs > 0) {
-  add(
+  v <- add(
     "fuzz: odd-sized appends across checkpoints with R 2.0.1",
     rscript,
     c(script, "--fuzz", dir, fuzz_secs),
     fuzz_secs + 600
   )
+  decode(v, path("fuzz.duckdb"), "t")
 }
 
 results <- do.call(rbind, results)
