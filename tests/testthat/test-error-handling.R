@@ -101,6 +101,31 @@ test_that("the rethrow names the caller and keeps the message readable", {
   })
 })
 
+test_that("the rethrow names the frame it is given, whatever `.Generic` says", {
+  # R 4.7 binds `.Generic` in the frame of an S4 generic as well as in its method's.
+  # rlang, handed a frame that binds it, climbs past every earlier frame with the same value,
+  # which would name `outer()` here. Plain closures stand in for the generic and its method,
+  # so this fails on every R version without the fix.
+  method <- function() {
+    .Generic <- "generic"
+    rethrow_error_from_rapi(simpleError("boom"), environment())
+  }
+  generic <- function() {
+    .Generic <- "generic"
+    method()
+  }
+  outer <- function() generic()
+
+  err <- expect_error(outer(), "boom")
+  expect_equal(conditionCall(err), quote(method()))
+
+  # A call is passed on as it is, and an environment that is no frame names nothing.
+  err <- expect_error(rethrow_error_from_rapi(simpleError("boom"), quote(f(x))))
+  expect_equal(conditionCall(err), quote(f(x)))
+  err <- expect_error(rethrow_error_from_rapi(simpleError("boom"), globalenv()))
+  expect_null(conditionCall(err))
+})
+
 test_that("errors raised before the engine keep the plain rethrow", {
   con <- local_con()
 
