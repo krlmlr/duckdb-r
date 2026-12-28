@@ -598,7 +598,7 @@ n=$((ahead < chunk ? ahead : chunk))
 # What -dev is at before this stage writes anything, so the closing line can
 # report what the stage actually added rather than what it set out to add. The
 # replay drops a buffer commit whose content reached -dev by another route
-# (`--empty=drop` below), so the two differ, and `git push` moves the
+# (pick() below), so the two differ, and `git push` moves the
 # remote-tracking ref this resolves -- read it once, here.
 dev_before=$(git rev-parse "$dev")
 
@@ -788,7 +788,7 @@ else
       rm -f "$wt/.series-advance-msg"
     else
       # A resolution that comes out empty is the conflicting twin of the
-      # `--empty=drop` case below: the buffer commit's content reached -dev by
+      # clean drop in pick() below: the buffer commit's content reached -dev by
       # another route, so the resolved tree is the one -dev already has and git
       # refuses to commit nothing. Drop it, exactly as the unconflicted case
       # does. Letting `cherry-pick --continue` fail here left the stage with no
@@ -820,13 +820,43 @@ else
     remaining=$(git rev-list --reverse "$anchor..$build" | first_n "$n")
   fi
 
-  # `--empty=drop`: a buffer commit whose content reached -dev by another route
-  # replays to nothing, and an empty pick stops the sequencer. Stage 3 sends
-  # patch/ entries down both paths on purpose -- the port carries one onto
-  # -dev, and the same fix is committed onto -build so the next regenerated
-  # tree still has it -- so the redundancy is designed, not a mistake, and it
-  # must not abort the extend.
+  # An empty pick is dropped: a buffer commit whose content reached -dev by
+  # another route replays to nothing, and an empty pick stops the sequencer.
+  # Stage 3 sends patch/ entries down both paths on purpose -- the port carries
+  # one onto -dev, and the same fix is committed onto -build so the next
+  # regenerated tree still has it -- so the redundancy is designed, not a
+  # mistake, and it must not abort the extend.
   #
+  # The drop is spelled out rather than asked of git with `--empty=drop`: that
+  # option arrived in git 2.45, and an older git (Ubuntu 24.04 ships 2.43)
+  # answers it with its usage text and a failure, which read as a conflict in
+  # every pick. So the pick is a plain one, and what it leaves decides:
+  #
+  # - no pick in progress: git refused before it started, on its arguments or
+  #   on the worktree. Nothing here can be resolved, so the stage fails with
+  #   git's own message instead of offering `--continue`;
+  # - a pick in progress with nothing unmerged, an index equal to HEAD, and a
+  #   buffer commit that was not empty to begin with: the pick became empty.
+  #   `--skip` drops it, as `--continue` does above for its conflicting twin;
+  # - anything else is the conflict it always was.
+  pick() { # <worktree> <buffer commit>; 0 picked or dropped, 1 stopped
+    local wt=$1 c=$2 st=0
+    git -C "$wt" cherry-pick "$c" || st=$?
+    [ "$st" -eq 0 ] && return 0
+    if ! git -C "$wt" rev-parse -q --verify CHERRY_PICK_HEAD >/dev/null; then
+      git worktree remove --force "$wt"
+      echo "Error: $S — git cherry-pick $(git rev-parse --short "$c") failed (exit $st)" >&2
+      echo "  without starting the pick, so there is no conflict to resolve." >&2
+      echo "  Its own message is above. No ref was written." >&2
+      exit 1
+    fi
+    [ -z "$(git -C "$wt" diff --name-only --diff-filter=U)" ] || return 1
+    git -C "$wt" diff --cached --quiet HEAD || return 1
+    [ "$(git rev-parse "$c^{tree}")" != "$(git rev-parse "$c^^{tree}")" ] || return 1
+    echo "$S: dropping $(git rev-parse --short "$c"), which adds nothing here" >&2
+    git -C "$wt" cherry-pick --skip
+  }
+
   # One commit at a time, because restamp runs between the picks and reads the
   # parent it is bumping from, and because a carry amends the commit just made.
   #
@@ -843,7 +873,7 @@ else
       continue
     fi
     before=$(git -C "$wt" rev-parse HEAD)
-    if ! git -C "$wt" cherry-pick --empty=drop "$c"; then
+    if ! pick "$wt" "$c"; then
       stop "$wt" "$c" "${CARRY[$c]:--}" pick
     fi
     [ "$(git -C "$wt" rev-parse HEAD)" = "$before" ] && continue

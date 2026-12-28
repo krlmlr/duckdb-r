@@ -8,7 +8,7 @@
 # including glue, which is why the carry is a difference and not an allow-list.
 # A forward series inherits only the first when its buffer is replayed out of
 # `-build`, and both when it is replayed out of `-dev`
-# (scripts/series-forward-build.sh). Twenty things are checked.
+# (scripts/series-forward-build.sh). Twenty-one things are checked.
 #
 #   1. A buffered commit whose base `-dev` twin folded a test-side fix is minted
 #      with that fix in the same commit -- not stacked above it -- carrying the
@@ -69,6 +69,9 @@
 #      `-dev` already vendored, carrying `(tag ...)` -- is consumed rather than
 #      taken for the anchor, and a forward series keeps its marker when the base
 #      has a twin for the plain commit only.
+#  21. A pick git refuses before it starts -- an option this git does not know,
+#      most plainly -- fails the stage with git's own message. It is never
+#      reported as a conflict, and it leaves no state, no worktree and no ref.
 #
 # Usage:
 #   scripts/series-advance-test.sh
@@ -256,7 +259,7 @@ git branch bare-build-base base-seed
 
 # --- a buffer commit whose content already reached -dev (claim 12) ----------
 # Stage 3 sends a patch/ entry down both paths on purpose, so the replay drops
-# it (`--empty=drop`) and the stage adds nothing. The subject on the -dev side
+# it and the stage adds nothing. The subject on the -dev side
 # is not a vendor one, so the anchor looks past it to the seed and the buffer
 # still reads as one commit ahead -- which is what makes the drop reachable.
 git checkout -q -b dup-dev base-seed
@@ -791,6 +794,40 @@ K=$(at kept-fwd kkk1111)
 hasnt "so it carries no provenance trailer" "$(git log -1 --format=%B "$K")" 'Carried from'
 is "the snapshot holds the fix and main's line both" \
   "$(git show "$K:tests/testthat/_snaps/sql.md" | tr '\n' '|')" 'snapshot one, corrected|main added a snapshot|'
+
+# --- claim 21: a pick git refuses is not a conflict ---------------------------
+# A git in front of the real one that answers every `cherry-pick` the way git
+# answers an option it does not know: usage text, exit 129, nothing started.
+# Stage 5 once read exactly that as a conflict in every pick, under a git too
+# old for the option it passed.
+echo
+echo "== a pick git refuses before it starts"
+SHIM=$(mktemp -d)
+REAL_GIT=$(command -v git)
+cat > "$SHIM/git" <<SHIM_EOF
+#!/usr/bin/env bash
+for a in "\$@"; do
+  if [ "\$a" = cherry-pick ]; then
+    echo "usage: git cherry-pick [--edit] [-n] [-m <parent-number>] [-s] [-x] [--ff]" >&2
+    exit 129
+  fi
+done
+exec "$REAL_GIT" "\$@"
+SHIM_EOF
+chmod +x "$SHIM/git"
+before=$(git rev-parse origin/dup-dev)
+trees=$(git worktree list | wc -l)
+out=$(PATH="$SHIM:$PATH" run dup)
+rm -rf "$SHIM"
+hasnt "is not reported as a conflict" "$out" 'conflicted'
+hasnt "and offers no --continue"      "$out" '--continue'
+has   "but as the failure it is"      "$out" 'failed (exit 129)'
+has   "with git's own message"        "$out" 'usage: git cherry-pick'
+has   "and a failing exit status"     "$out" 'EXIT=1'
+is "no state file is written"         "$(ls .git | grep -c series-advance || true)" 0
+is "no worktree is kept"              "$(git worktree list | wc -l)" "$trees"
+git fetch -q origin
+is "and dev stays where it was" "$(git rev-parse origin/dup-dev)" "$before"
 
 echo
 echo "$pass passed, $fail failed"

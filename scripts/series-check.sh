@@ -144,9 +144,9 @@ rcc_tip() { git rev-parse -q --verify "refs/remotes/$remote/$rcc" 2>/dev/null; }
 
 # How many commits of a buffer range are still work for stage 5.
 #
-# series-advance.sh replays them with `cherry-pick --empty=drop`, so a commit
-# whose every path `-dev` already carries at that commit's post-image produces
-# nothing and is dropped. Counting one leaves the series reading ADVANCE for
+# series-advance.sh replays them one pick at a time and drops an empty one, so
+# a commit whose every path `-dev` already carries at that commit's post-image
+# produces nothing and is dropped. Counting one leaves the series reading ADVANCE for
 # ever: the firing runs the advance, is told `dev -> … (+0)`, and reads the
 # same verdict again next time. Only a new vendor commit on the buffer would
 # clear it, by moving the anchor past the whole run.
