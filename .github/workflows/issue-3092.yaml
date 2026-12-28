@@ -49,6 +49,8 @@ jobs:
 
       - name: Install the released duckdb and two earlier releases as writers of the source file
         shell: Rscript {0}
+        # Outside the checkout, whose `.Rprofile` needs files the sparse checkout leaves out.
+        working-directory: ${{ runner.temp }}
         run: |
           type <- if (.Platform$OS.type == "windows") "binary" else getOption("pkgType")
           install.packages(c("DBI", "duckdb"), type = type)
@@ -86,8 +88,8 @@ jobs:
       - name: Run the variants
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/work"
-          Rscript .github/issue-3092/repro.R "$RUNNER_TEMP/work" "$ROWS" "$FUZZ_SECONDS" \
+          mkdir -p "$RUNNER_TEMP/work" && cd "$RUNNER_TEMP"
+          Rscript "$GITHUB_WORKSPACE/.github/issue-3092/repro.R" "$RUNNER_TEMP/work" "$ROWS" "$FUZZ_SECONDS" \
             "$RUNNER_TEMP/lib-2026-10-20" "$RUNNER_TEMP/lib-2026-11-15"
 
       - name: Verdict
