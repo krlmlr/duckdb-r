@@ -46,8 +46,8 @@ void AltrepDataFrameRelation::BuildTableRelation() {
 	if (!table_function_relation) {
 		vector<Value> params = {Value::POINTER((uintptr_t)(SEXP)dataframe)};
 
-		// Without `integer64`, as in rel_from_df() (handbook/usage/relational/README.md)
 		named_parameter_map_t other_params;
+		other_params["integer64"] = Value::BOOLEAN(true);
 
 		// Can't do an alias here and need auto_init = false
 		// to avoid a recursive lock
