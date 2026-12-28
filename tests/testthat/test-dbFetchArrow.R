@@ -447,3 +447,96 @@ test_that("an Arrow result carries types R cannot hold", {
   expect_equal(schema$children$t$format, "ttn")
   expect_equal(substr(schema$children$u$format, 1, 2), "+u")
 })
+
+test_that("a GEOMETRY with a CRS is exported outside a transaction (#3095)", {
+  con <- local_con()
+  withr::local_options(nanoarrow.warn_unregistered_extension = FALSE)
+
+  # `OGC:CRS84` is the coordinate system the engine knows without the spatial extension.
+  # The export looks it up in the catalog for the type's Arrow metadata.
+  with_crs <- "SELECT 'POINT (1 2)'::GEOMETRY('OGC:CRS84') AS geom"
+  expect_crs84 <- function(schema) {
+    metadata <- schema$children$geom$metadata
+    expect_equal(metadata[["ARROW:extension:name"]], "geoarrow.wkb")
+    expect_match(
+      metadata[["ARROW:extension:metadata"]],
+      '"code":"CRS84"',
+      fixed = TRUE
+    )
+  }
+  drain <- function(stream) {
+    rows <- 0
+    while (!is.null(batch <- stream$get_next())) {
+      rows <- rows + batch$length
+    }
+    rows
+  }
+
+  # A streaming result: the schema is asked for only once the stream is drained and its transaction has ended.
+  res <- dbSendQueryArrow(con, with_crs)
+  stream <- dbFetchArrow(res)
+  expect_equal(drain(stream), 1)
+  expect_crs84(stream$get_schema())
+  dbClearResult(res)
+
+  # A statement that writes is completed rather than streamed, in a transaction that has ended.
+  dbExecute(con, "CREATE TABLE g (geom GEOMETRY('OGC:CRS84'))")
+  returning <- "INSERT INTO g VALUES ('POINT (1 2)') RETURNING geom"
+  res <- dbSendQueryArrow(con, returning)
+  chunk <- dbFetchArrowChunk(res)
+  expect_equal(chunk$length, 1L)
+  expect_crs84(nanoarrow::infer_nanoarrow_schema(chunk))
+  dbClearResult(res)
+
+  stream <- dbGetQueryArrow(con, returning)
+  expect_crs84(stream$get_schema())
+  expect_equal(drain(stream), 1)
+
+  # So is each result of a bind with several rows.
+  res <- dbSendQueryArrow(
+    con,
+    "SELECT ?::VARCHAR::GEOMETRY('OGC:CRS84') AS geom"
+  )
+  dbBind(res, list(c("POINT (1 2)", "POINT (3 4)")))
+  stream <- dbFetchArrow(res)
+  expect_crs84(stream$get_schema())
+  expect_equal(drain(stream), 2)
+  dbClearResult(res)
+
+  # Inside an explicit transaction the export joins it, and leaves it open.
+  dbBegin(con)
+  stream <- dbGetQueryArrow(con, returning)
+  expect_crs84(stream$get_schema())
+  expect_equal(drain(stream), 1)
+  dbRollback(con)
+  expect_equal(dbGetQuery(con, "SELECT count(*) AS n FROM g")$n, 2)
+
+  # Without a CRS there is nothing to look up.
+  stream <- dbGetQueryArrow(con, "SELECT 'POINT (1 2)'::GEOMETRY AS geom")
+  expect_equal(
+    stream$get_schema()$children$geom$metadata[["ARROW:extension:metadata"]],
+    "{}"
+  )
+})
+
+test_that("an Arrow schema is exported after the connection is closed (#3095)", {
+  con <- dbConnect(duckdb())
+  withr::local_options(nanoarrow.warn_unregistered_extension = FALSE)
+
+  res <- dbSendQueryArrow(
+    con,
+    "SELECT 'POINT (1 2)'::GEOMETRY('OGC:CRS84') AS geom"
+  )
+  stream <- dbFetchArrow(res)
+  while (!is.null(stream$get_next())) {}
+  dbClearResult(res)
+  dbDisconnect(con, shutdown = TRUE)
+  invisible(gc())
+
+  metadata <- stream$get_schema()$children$geom$metadata
+  expect_match(
+    metadata[["ARROW:extension:metadata"]],
+    '"code":"CRS84"',
+    fixed = TRUE
+  )
+})

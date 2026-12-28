@@ -152,6 +152,12 @@ so the glue ends the connection's open results first (`EndOpenResults()`).
 The wrapper also keeps the connection's client context alive until the stream is released.
 `RArrowChunkSource::Initialize()` reads it once at construction, for the extension types.
 The engine's `ArrowConverter` and `ArrowAppender` read it whenever the glue's stream (`RResultArrowStream`) converts the schema or a batch.
+Converting the schema can also read the catalog, which takes a transaction:
+a `GEOMETRY` whose type carries a CRS looks the CRS up there for its GeoArrow metadata.
+A result outlives the transaction its query ran in, since an auto-commit query ends it before a materialized result is read.
+So every schema export goes through `ExportArrowSchema()`, which joins the transaction that is active on the connection,
+and starts one of its own, for the length of the export, only where there is none
+([#3095](https://github.com/duckdb/duckdb-r/issues/3095)).
 So a stream can still be read after `dbDisconnect()`.
 Statements that must run between reads need a connection of their own.
 That includes a query that scans the stream itself.

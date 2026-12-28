@@ -108,6 +108,22 @@ void duckdb::EndOpenResults(ClientContext &context) {
 	}
 }
 
+// Exports the Arrow schema of a result's columns, in a transaction (handbook/usage/integrations/README.md).
+// A type's Arrow extension may read the catalog for its metadata, as GEOMETRY does to look up a CRS it carries,
+// and a result outlives the transaction its query ran in (duckdb/duckdb-r#3095).
+// The transaction that is active on the connection is joined without the context lock, which the caller may hold:
+// it is an explicit one, or that of the query a streaming result or a callback of the engine runs in.
+// Only where there is none does the export take that lock and a transaction of its own, which ends with the call.
+static void ExportArrowSchema(ArrowSchema *out, const vector<LogicalType> &types, const vector<string> &names,
+                              ClientProperties &client_properties) {
+	auto context = client_properties.client_context;
+	if (!context || context->transaction.HasActiveTransaction()) {
+		ArrowConverter::ToArrowSchema(out, types, names, client_properties);
+		return;
+	}
+	context->RunFunctionInTransaction([&]() { ArrowConverter::ToArrowSchema(out, types, names, client_properties); });
+}
+
 RArrowChunkSource::RArrowChunkSource(duckdb::unique_ptr<QueryResult> result_p, bool invalidated_p)
     : owned_result(std::move(result_p)) {
 	if (!owned_result) {
@@ -222,7 +238,7 @@ idx_t RArrowChunkSource::FetchArray(idx_t batch_size, ArrowArray &out) {
 }
 
 void RArrowChunkSource::FetchSchema(ArrowSchema &out) {
-	ArrowConverter::ToArrowSchema(&out, types, names, client_properties);
+	ExportArrowSchema(&out, types, names, client_properties);
 }
 
 RResultArrowStream::RResultArrowStream(duckdb::unique_ptr<QueryResult> result, idx_t batch_size_p, bool invalidated)
@@ -333,8 +349,8 @@ static void CheckQueryResult(const duckdb::rqry_eptr_t &qry_res, const char *con
 	}
 
 	SET_LENGTH(batches_list.the_list, batches_list.size);
-	ArrowConverter::ToArrowSchema(&arrow_schema, result->GetTypes(), IdentifiersToStrings(result->GetNames()),
-	                              result->client_properties);
+	ExportArrowSchema(&arrow_schema, result->GetTypes(), IdentifiersToStrings(result->GetNames()),
+	                  result->client_properties);
 	cpp11::sexp schema_arrow_obj(cpp11::safe[Rf_eval](schema_import_from_c, arrow_namespace));
 
 	// create arrow::Table
@@ -466,7 +482,7 @@ void RArrowArrayStreamWrapper::Release(ArrowArrayStream *stream) {
 	}
 
 	try {
-		ArrowConverter::ToArrowSchema(out, qry_res->types, qry_res->names, qry_res->client_properties);
+		ExportArrowSchema(out, qry_res->types, qry_res->names, qry_res->client_properties);
 	} catch (std::exception &e) {
 		rapi_error_with_context("rapi_arrow_schema", ErrorData(e));
 	}

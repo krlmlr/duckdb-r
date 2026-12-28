@@ -168,6 +168,11 @@ skip_if_no_icu <- function() {
   )
 }
 
+# The spatial extension is downloaded like icu, and its tests are subject to the same conditions.
+skip_if_no_spatial <- function() {
+  skip_if_no_icu()
+}
+
 # Whether to run the tests that reach DuckDB's re2: those that call
 # `skip_if_not(TEST_RE2)`, and the `TEST_RE2` block of `test-DBItest.R`.
 #
