@@ -5,10 +5,11 @@ and which files' line counts differ between such runs.
 
 *When and on what:* 2026-12-28, from GitHub's API for `krlmlr/duckdb-r`:
 the `codecov/*` commit statuses on the last 30 commits of `main`, recorded in [`main-statuses.tsv`](main-statuses.tsv),
+which names the 15 of them that carry such a status,
 and the `codecov/*` check runs on the heads of the open pull requests, recorded in [`pull-request-checks.tsv`](pull-request-checks.tsv).
 The statuses date from 2026-11-21 to 2026-12-28.
 [`gcov-differences.txt`](gcov-differences.txt) holds the per-file lines `gcov` printed in the smoke job's log
-that differ between the run for #224 and the runs for #288, #291, #228 and #227, in that order.
+that differ between the job for #224 and the jobs for #288, #291, #228 and #227, in that order.
 All five changes are on base 7ba80bc, and Codecov reports "Coverage not affected" for each.
 Coverage is computed by `covr::package_coverage()` in the smoke job of [`R-CMD-check.yaml`](/.github/workflows/R-CMD-check.yaml),
 on Ubuntu with the release version of R.
@@ -33,12 +34,17 @@ This is a tally of API answers and logs, not an R session, so it is not a reprex
   `third_party/fmt/include/fmt/format.h`, `third_party/fast_float/fast_float/fast_float.h`, `third_party/httplib/httplib.hpp`,
   `src/include/duckdb/common/type_util.hpp` and `src/include/duckdb/common/vector_operations/scalar_executor.hpp`.
   Headers of the C++ standard library under `/usr/include` differ too.
-* **Not established:** why these lines differ between runs, and whether the R code's coverage differs too.
+* **Open: why these lines differ between runs, and whether the R code's coverage differs too.**
+  Neither is established.
   The log does not print coverage per R file, and the job keeps no coverage report as an artifact.
 
 ## Replicating
 
-`sh collect.sh krlmlr/duckdb-r`, with an authenticated `gh`, writes the two tables afresh;
-[`collect.sh`](collect.sh) also defines the function that extracts the `gcov` lines from a job's log.
+`./collect.sh krlmlr/duckdb-r`, with an authenticated `gh`, writes the two tables afresh.
 It needs the network, and the answers change as commits and pull requests arrive:
 a rerun on the same day no longer listed #276 and #277, which had left the open pull requests.
+
+`./collect.sh krlmlr/duckdb-r gcov 149335929521 149342157598 149343924288 149336193206 149336027732 > gcov-differences.txt`
+compares the smoke job for #224, named first, with those for #288, #291, #228 and #227:
+for each pair, the lines `diff` reports between the two jobs' sorted per-file `gcov` lines.
+A rerun reproduced the recorded file, and works for as long as GitHub keeps the jobs' logs.

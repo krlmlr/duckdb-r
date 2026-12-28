@@ -47,7 +47,7 @@ The total varies between runs on identical package code
 [`codecov.yml`](/codecov.yml) therefore lets the project status tolerate a drop of 0.1 points, with `target: auto`:
 a drop within the variation passes, and a larger one still fails.
 The patch status, which judges only the lines a change touches, keeps its default.
-Why the total varies is not established, and [#309](https://github.com/krlmlr/duckdb-r/pull/309) tracks it.
+Why the total varies is not established, and the record names what is open.
 
 ## A dependency that will not build
 
