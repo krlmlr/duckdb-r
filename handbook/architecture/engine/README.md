@@ -49,6 +49,12 @@ The load-bearing ones:
 * `-DDUCKDB_RSTRTMGR` — Windows restart-manager support,
   set by `configure.win` and off on R < 4.2, which ships no `librstrtmgr.a`.
 * `-DBROTLI_ENCODER_CLEANUP_ON_OOM` — an R package must not `exit()`.
+* `-DRE2_ON_VALGRIND` — the vendored RE2 initializes the sparse half of its `SparseArray` and `SparseSet`.
+  They read it uninitialized by design, which memcheck reports for every regular expression a query compiles,
+  in this package and in every package that tests with it under valgrind
+  ([#3098](https://github.com/duckdb/duckdb-r/issues/3098)).
+  Upstream's CMake build sets the same define in `third_party/re2/CMakeLists.txt`,
+  which a build from `sources.mk` never reads.
 
 jemalloc is not vendored at all:
 [`scripts/rconfigure.py`](/scripts/rconfigure.py) drops its tree and says why,
