@@ -25,10 +25,12 @@ runs:
     # (the update exits 0, the install finds "no installation candidate"), or
     # one package source answers the update with a 403. So the install is the
     # gate, and it is retried together with the update: an attempt succeeds
-    # only if the install does. A failing update is reported and the attempt
-    # goes on to the install, so a source this package does not come from
-    # cannot fail the job, and an index that is stale or incomplete for this
-    # package fails the install and is retried. The step fails when no attempt
+    # only if the install does. A failing update is a notice and not a failure,
+    # because the install decides: the attempt goes on to it, so a source this
+    # package does not come from cannot fail the job. An index that lacks the
+    # package, or points at a file the archive no longer has, fails the install
+    # and is retried. An older version from a stale index is accepted, which is
+    # fine for this compatibility package. The step fails when no attempt
     # installs the package.
     - name: Install tzdata-legacy (legacy time zones like PST8PDT)
       if: runner.os == 'Linux'
