@@ -20,11 +20,32 @@ runs:
     # lubridate::with_tz(tzone = "PST8PDT"), which warns "Unrecognized time
     # zone" when the zone is missing; testthat then promotes that warning to a
     # failure. Install tzdata-legacy so the zone resolves and the tests run.
+    #
+    # The index update and the install are retried together, because a hosted
+    # runner now and then answers the update with an index that lacks the
+    # Ubuntu archive ("no installation candidate" although the update exited 0),
+    # or with a 403 from one source. Error-Mode=any (apt 2.1.16 or later) turns
+    # a failed fetch from a warning into a failure of the attempt, so a stale
+    # index is never silently used. The step still fails when no attempt works.
     - name: Install tzdata-legacy (legacy time zones like PST8PDT)
       if: runner.os == 'Linux'
       run: |
-        sudo apt-get update
-        sudo DEBIAN_FRONTEND=noninteractive apt-get install -y tzdata-legacy
+        attempts=3
+        for attempt in $(seq "${attempts}"); do
+          if sudo apt-get update -o APT::Update::Error-Mode=any &&
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y tzdata-legacy; then
+            exit 0
+          fi
+          echo "::warning::Installing tzdata-legacy failed, attempt ${attempt} of ${attempts}."
+          echo "::group::Package sources apt knows after attempt ${attempt}"
+          apt-cache policy
+          echo "::endgroup::"
+          if [ "${attempt}" -lt "${attempts}" ]; then
+            sleep 20
+          fi
+        done
+        echo "::error::Could not install tzdata-legacy in ${attempts} attempts, see the apt output above."
+        exit 1
       shell: bash
 
     # The duckdb tests and runnable examples exercise the bundled C++ engine and
