@@ -21,24 +21,29 @@ runs:
     # zone" when the zone is missing; testthat then promotes that warning to a
     # failure. Install tzdata-legacy so the zone resolves and the tests run.
     #
-    # The index update and the install are retried together, because a hosted
-    # runner now and then answers the update with an index that lacks the
-    # Ubuntu archive ("no installation candidate" although the update exited 0),
-    # or with a 403 from one source. Error-Mode=any (apt 2.1.16 or later) turns
-    # a failed fetch from a warning into a failure of the attempt, so a stale
-    # index is never silently used. The step still fails when no attempt works.
+    # A hosted runner now and then has an index without the Ubuntu archive
+    # (the update exits 0, the install finds "no installation candidate"), or
+    # one package source answers the update with a 403. So the install is the
+    # gate, and it is retried together with the update: an attempt succeeds
+    # only if the install does. A failing update is reported and the attempt
+    # goes on to the install, so a source this package does not come from
+    # cannot fail the job, and an index that is stale or incomplete for this
+    # package fails the install and is retried. The step fails when no attempt
+    # installs the package.
     - name: Install tzdata-legacy (legacy time zones like PST8PDT)
       if: runner.os == 'Linux'
       run: |
         attempts=3
         for attempt in $(seq "${attempts}"); do
-          if sudo apt-get update -o APT::Update::Error-Mode=any &&
-            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y tzdata-legacy; then
+          if ! sudo apt-get update; then
+            echo "::notice::apt-get update failed in attempt ${attempt} of ${attempts}, trying the install with the index at hand."
+          fi
+          if sudo DEBIAN_FRONTEND=noninteractive apt-get install -y tzdata-legacy; then
             exit 0
           fi
-          echo "::warning::Installing tzdata-legacy failed, attempt ${attempt} of ${attempts}."
+          echo "::notice::Installing tzdata-legacy failed, attempt ${attempt} of ${attempts}."
           echo "::group::Package sources apt knows after attempt ${attempt}"
-          apt-cache policy
+          apt-cache policy || echo "apt-cache policy failed, no sources to show."
           echo "::endgroup::"
           if [ "${attempt}" -lt "${attempts}" ]; then
             sleep 20
