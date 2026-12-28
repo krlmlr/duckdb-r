@@ -146,10 +146,10 @@ rcc_tip() { git rev-parse -q --verify "refs/remotes/$remote/$rcc" 2>/dev/null; }
 #
 # series-advance.sh replays them one pick at a time and drops an empty one, so
 # a commit whose every path `-dev` already carries at that commit's post-image
-# produces nothing and is dropped. Counting one leaves the series reading ADVANCE for
-# ever: the firing runs the advance, is told `dev -> … (+0)`, and reads the
-# same verdict again next time. Only a new vendor commit on the buffer would
-# clear it, by moving the anchor past the whole run.
+# produces nothing and is dropped. Counting one leaves the series reading
+# ADVANCE for ever: the firing runs the advance, is told `dev -> … (+0)`, and
+# reads the same verdict again next time. Only a new vendor commit on the
+# buffer would clear it, by moving the anchor past the whole run.
 #
 # Observed on v1.4-andium since 2026-08-06 (f52ed130b). A buffer takes no ports
 # by design, so its `.github/` predates the removal of the `v*.*-*` push filter

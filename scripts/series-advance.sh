@@ -839,22 +839,44 @@ else
   #   buffer commit that was not empty to begin with: the pick became empty.
   #   `--skip` drops it, as `--continue` does above for its conflicting twin;
   # - anything else is the conflict it always was.
+  #
+  # `rerere.autoupdate` is off for the pick, so a conflict stops as one even
+  # where a recorded resolution would stage it: with it on, a resolution that
+  # comes out empty would read as a pick that became empty and be dropped
+  # unseen, where `--empty=drop` stopped first.
+  #
+  # A failure that is not a conflict never discards work. The worktree is
+  # removed only while it holds nothing: on a resumed run, or once the chunk
+  # has minted a commit, it is kept and named, because it holds resolutions and
+  # commits that no ref has yet.
+  pick_failed() { # <worktree> <what failed, for the message>
+    echo >&2
+    echo "Error: $S — $2" >&2
+    echo "  Git's own message is above. There is no conflict to resolve." >&2
+    if [ -n "$CONTINUE" ] || [ "$(git -C "$1" rev-parse HEAD)" != "$dev_before" ]; then
+      echo "  The worktree is kept, with the commits this chunk made so far:" >&2
+      echo >&2
+      echo "  cd $1" >&2
+      echo >&2
+      echo "  A fresh run starts the chunk again from $dev and does not read it." >&2
+    else
+      git worktree remove --force "$1"
+    fi
+    echo "No ref was written." >&2
+    exit 1
+  }
   pick() { # <worktree> <buffer commit>; 0 picked or dropped, 1 stopped
     local wt=$1 c=$2 st=0
-    git -C "$wt" cherry-pick "$c" || st=$?
+    git -C "$wt" -c rerere.autoupdate=false cherry-pick "$c" || st=$?
     [ "$st" -eq 0 ] && return 0
-    if ! git -C "$wt" rev-parse -q --verify CHERRY_PICK_HEAD >/dev/null; then
-      git worktree remove --force "$wt"
-      echo "Error: $S — git cherry-pick $(git rev-parse --short "$c") failed (exit $st)" >&2
-      echo "  without starting the pick, so there is no conflict to resolve." >&2
-      echo "  Its own message is above. No ref was written." >&2
-      exit 1
-    fi
+    git -C "$wt" rev-parse -q --verify CHERRY_PICK_HEAD >/dev/null ||
+      pick_failed "$wt" "git cherry-pick $(git rev-parse --short "$c") failed (exit $st) without starting the pick."
     [ -z "$(git -C "$wt" diff --name-only --diff-filter=U)" ] || return 1
     git -C "$wt" diff --cached --quiet HEAD || return 1
     [ "$(git rev-parse "$c^{tree}")" != "$(git rev-parse "$c^^{tree}")" ] || return 1
     echo "$S: dropping $(git rev-parse --short "$c"), which adds nothing here" >&2
-    git -C "$wt" cherry-pick --skip
+    git -C "$wt" cherry-pick --skip ||
+      pick_failed "$wt" "git cherry-pick --skip could not drop the empty pick of $(git rev-parse --short "$c")."
   }
 
   # One commit at a time, because restamp runs between the picks and reads the
