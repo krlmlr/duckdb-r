@@ -53,3 +53,229 @@ test_that("long-running queries can be cancelled", {
 
   expect_lt(end_time - start_time, 1)
 })
+
+test_that("a calling handler can query another connection while a failed statement's error is signalled", {
+  con <- local_con()
+  other <- local_con()
+
+  # Fails when the statement is prepared (duckdb/duckdb-r#3093)
+  result <- probe_while_signalling(
+    dbGetQuery(con, "SELECT * FROM no_such_table"),
+    function() dbGetQuery(other, "SELECT 1 AS x")
+  )
+  expect_identical(result, data.frame(x = 1L))
+})
+
+test_that("a calling handler can query the failing connection while the error is signalled", {
+  con <- local_con()
+  dbExecute(con, "CREATE TABLE t AS SELECT 42 AS x")
+
+  result <- probe_while_signalling(
+    dbGetQuery(con, "SELECT * FROM no_such_table"),
+    function() dbGetQuery(con, "SELECT x FROM t")
+  )
+  expect_identical(result, data.frame(x = 42L))
+
+  # The connection is as usable after the error as inside its handler
+  expect_identical(dbGetQuery(con, "SELECT x FROM t"), data.frame(x = 42L))
+})
+
+test_that("a calling handler can query while a parse error is signalled", {
+  con <- local_con()
+
+  result <- probe_while_signalling(
+    dbGetQuery(con, "SELEC 1"),
+    function() dbGetQuery(con, "SELECT 1 AS x")
+  )
+  expect_identical(result, data.frame(x = 1L))
+})
+
+test_that("a calling handler can query while the error of an earlier statement of several is signalled", {
+  con <- local_con()
+
+  result <- probe_while_signalling(
+    dbExecute(con, "SELECT * FROM no_such_table; SELECT 1"),
+    function() dbGetQuery(con, "SELECT 1 AS x")
+  )
+  expect_identical(result, data.frame(x = 1L))
+})
+
+test_that("a calling handler can query while the refusal to load an extension is signalled", {
+  con <- local_con(drv = duckdb(allow_extensions = FALSE))
+
+  result <- probe_while_signalling(
+    dbExecute(con, "LOAD httpfs"),
+    function() dbGetQuery(con, "SELECT 1 AS x")
+  )
+  expect_identical(result, data.frame(x = 1L))
+})
+
+test_that("a calling handler can query while a bind error is signalled", {
+  con <- local_con()
+  res <- dbSendQuery(con, "SELECT CAST(? AS INTEGER) AS x")
+  withr::defer(dbClearResult(res))
+
+  result <- probe_while_signalling(
+    dbBind(res, list("a")),
+    function() dbGetQuery(con, "SELECT 1 AS x")
+  )
+  expect_identical(result, data.frame(x = 1L))
+})
+
+test_that("a calling handler can query while an execution error is signalled", {
+  con <- local_con()
+
+  # Prepares, and fails when it runs
+  result <- probe_while_signalling(
+    dbGetQuery(con, "SELECT error('boom') FROM range(3)"),
+    function() dbGetQuery(con, "SELECT 1 AS x")
+  )
+  expect_identical(result, data.frame(x = 1L))
+})
+
+test_that("a calling handler can query while an error of the relational API is signalled", {
+  con <- local_con()
+  rel <- rel_from_df(con, data.frame(a = "x"))
+
+  # Signalled by cpp11::stop()
+  result <- probe_while_signalling(
+    rel_sql(rel, "SELECT CAST(a AS INTEGER) FROM _"),
+    function() dbGetQuery(con, "SELECT 1 AS x")
+  )
+  expect_identical(result, data.frame(x = 1L))
+
+  result <- probe_while_signalling(
+    rel_to_parquet(rel, tempfile(fileext = ".parquet"), options = list(1)),
+    function() dbGetQuery(con, "SELECT 1 AS x")
+  )
+  expect_identical(result, data.frame(x = 1L))
+})
+
+test_that("a calling handler can query while a registration error is signalled", {
+  con <- local_con()
+  duckdb_register(con, "df", data.frame(a = 1), overwrite = FALSE)
+
+  result <- probe_while_signalling(
+    duckdb_register(con, "df", data.frame(a = 1), overwrite = FALSE),
+    function() dbGetQuery(con, "SELECT 1 AS x")
+  )
+  expect_identical(result, data.frame(x = 1L))
+})
+
+test_that("a finalizer run by a collection can query while a failed statement's error is signalled", {
+  con <- local_con()
+  other <- local_con()
+
+  result <- NULL
+  holder <- new.env()
+  holder$object <- new.env()
+  reg.finalizer(holder$object, function(e) {
+    result <<- tryCatch(dbGetQuery(other, "SELECT 1 AS x"), error = identity)
+  })
+
+  # Reachable until the handler runs, so that no earlier collection finalizes it
+  probe_while_signalling(
+    dbGetQuery(con, "SELECT * FROM no_such_table"),
+    function() {
+      rm("object", envir = holder)
+      gc()
+    }
+  )
+  expect_identical(result, data.frame(x = 1L))
+})
+
+test_that("a query is still refused while the error of a scan is signalled underneath its query", {
+  con <- local_con()
+  other <- local_con()
+  # With one thread, R's thread scans, and the cell that cannot be converted is reported underneath the query
+  dbExecute(con, "SET threads = 1")
+  duckdb_register(con, "df", tibble::tibble(a = list(matrix(1:4, 2))))
+
+  results <- list()
+  tryCatch(
+    withCallingHandlers(
+      dbGetQuery(con, "SELECT * FROM df"),
+      error = function(e) {
+        result <- tryCatch(dbGetQuery(other, "SELECT 1 AS x"), error = identity)
+        results <<- c(results, list(result))
+      }
+    ),
+    error = function(e) NULL
+  )
+
+  # Signalled twice: by the scan, where the query of `con` is still running and holds the handler and its lock,
+  # and by the entry point once that query has failed
+  expect_length(results, 2)
+  expect_s3_class(results[[1]], "error")
+  expect_match(
+    conditionMessage(results[[1]]),
+    "already working on another query"
+  )
+  expect_identical(results[[2]], data.frame(x = 1L))
+})
+
+test_that("an interrupt is raised with the handler released, after an error was", {
+  skip_if_not_installed("callr")
+  skip_if(getRversion() < "4.4.0" && .Platform$OS.type == "windows")
+  skip_on_cran()
+
+  r_session <- callr::r_session$new()
+  withr::defer(r_session$close())
+  pkg <- get_package_name()
+
+  r_session$run(
+    function(pkg) {
+      .GlobalEnv$con <- DBI::dbConnect(asNamespace(pkg)$duckdb())
+      DBI::dbExecute(
+        .GlobalEnv$con,
+        "CREATE TABLE data AS SELECT unnest(generate_series(1, 100000)) AS a"
+      )
+      # A handler that queries nests an interrupt handler inside the failed call's
+      tryCatch(
+        withCallingHandlers(
+          DBI::dbGetQuery(.GlobalEnv$con, "SELECT * FROM no_such_table"),
+          error = function(e) DBI::dbGetQuery(.GlobalEnv$con, "SELECT 1")
+        ),
+        error = function(e) NULL
+      )
+    },
+    args = list(pkg)
+  )
+
+  r_session$call(function() {
+    .GlobalEnv$interrupted <- FALSE
+    .GlobalEnv$during <- NULL
+    tryCatch(
+      withCallingHandlers(
+        DBI::dbGetQuery(
+          .GlobalEnv$con,
+          "SELECT COUNT(*) FROM data JOIN data AS data2 ON data.a != data2.a"
+        ),
+        interrupt = function(e) {
+          .GlobalEnv$during <- tryCatch(
+            DBI::dbGetQuery(.GlobalEnv$con, "SELECT 1 AS x"),
+            error = conditionMessage
+          )
+        }
+      ),
+      interrupt = function(e) {
+        .GlobalEnv$interrupted <- TRUE
+      }
+    )
+  })
+
+  Sys.sleep(0.2)
+  expect_equal(r_session$get_state(), "busy")
+  expect_equal(r_session$poll_process(200), "timeout")
+  r_session$interrupt()
+  expect_equal(r_session$poll_process(200), "ready")
+  expect_equal(r_session$read()$code, 200)
+
+  expect_true(r_session$run(function() .GlobalEnv$interrupted))
+  expect_identical(
+    r_session$run(function() .GlobalEnv$during),
+    data.frame(x = 1L)
+  )
+
+  r_session$run(function() DBI::dbDisconnect(.GlobalEnv$con))
+})

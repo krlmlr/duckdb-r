@@ -297,6 +297,10 @@ void AltrepRelationWrapper::Execute(const std::function<void()> &run) {
 	run();
 
 	if (!mat_error.empty()) {
+		// The query is over. A handler of an outer query, which this one ran nested in, is not ours to end.
+		if (signal_handler) {
+			signal_handler->Disable();
+		}
 		rapi_error_with_context("GetQueryResult", mat_error);
 	}
 

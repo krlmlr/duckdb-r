@@ -79,6 +79,15 @@ Only one such handler is installed at a time, so a DuckDB call entered
 while another is running — from a progress display callback, say —
 fails with `Connection already working on another query` rather than
 deadlocking.
+The handler ends with the engine's work, not with the call into the package.
+R signals a condition before it unwinds, so a calling handler, and a finalizer a collection runs there,
+still has the failing call beneath it.
+The call that installed the handler therefore gives it up before it signals an error or the interrupt,
+and that R code queries DuckDB as it could right after the error, on the failing connection too
+([#3093](https://github.com/duckdb/duckdb-r/issues/3093)).
+An error that R code signals underneath a query that is still running leaves the handler installed, since that query still holds its lock:
+the report of a cell a data frame scan cannot convert is one
+([`architecture/glue/threading/`](/handbook/architecture/glue/threading/README.md)).
 A query that materializes an ALTREP relation while it binds a data frame scan is the exception:
 a relation of another connection runs under the outer call's handler,
 and one of the same connection fails, since its query holds the lock it would wait for.

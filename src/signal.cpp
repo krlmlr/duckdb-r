@@ -37,12 +37,6 @@ ScopedInterruptHandler::ScopedInterruptHandler(shared_ptr<ClientContext> context
 
 ScopedInterruptHandler::~ScopedInterruptHandler() {
 	Disable();
-	// Only the instance that installed itself clears the slot: an instance
-	// constructed without a context never took it, and must not release
-	// another one's claim on the way out.
-	if (instance == this) {
-		instance = nullptr;
-	}
 }
 
 bool ScopedInterruptHandler::IsActive() {
@@ -53,13 +47,16 @@ bool ScopedInterruptHandler::IsActiveFor(const ClientContext &context) {
 	return instance && instance->context.get() == &context;
 }
 
-void ScopedInterruptHandler::HandleInterrupt() const {
+void ScopedInterruptHandler::HandleInterrupt() {
 	// Never interrupted without context
 	if (!interrupted) {
 		return;
 	} else {
 		D_ASSERT(context);
 	}
+
+	// The engine call is over, and what follows runs R code: the message's and the interrupt's calling handlers.
+	Disable();
 
 	// This seems necessary to work around a specificity with the RStudio IDE on Windows.
 	// Without the message, the interrupt is not available as a catchable condition.
@@ -83,6 +80,14 @@ void ScopedInterruptHandler::Disable() {
 	if (context) {
 		std::signal(SIGINT, oldhandler);
 		context.reset();
+	}
+	// Only the instance that installed itself clears the slot: an instance
+	// constructed without a context never took it, and must not release
+	// another one's claim on the way out.
+	// With the slot released, an instance constructed while this one is still in scope nests inside it:
+	// it restores the handler this one restored, and is gone before this one's destructor finds nothing left to do.
+	if (instance == this) {
+		instance = nullptr;
 	}
 }
 

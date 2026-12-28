@@ -334,6 +334,9 @@ void check_column_validity(SEXP col, const std::string &col_name, ConvertOpts::S
 
 		signal_handler.HandleInterrupt();
 
+		// Ahead of result_to_df(), which signals the result's error with cpp11::stop()
+		signal_handler.Disable();
+
 		out = result_to_df(std::move(res));
 	}
 
@@ -350,6 +353,9 @@ void check_column_validity(SEXP col, const std::string &col_name, ConvertOpts::S
 	auto res = rel->rel->Query("_", sql);
 
 	signal_handler.HandleInterrupt();
+
+	// Ahead of cpp11::stop(), which signals the error from this frame
+	signal_handler.Disable();
 
 	if (res->HasError()) {
 		stop("%s", res->GetError().c_str());
@@ -784,19 +790,25 @@ bool constant_expression_is_not_null(duckdb::expr_extptr_t expr) {
 }
 
 [[cpp11::register]] void rapi_rel_to_parquet(duckdb::rel_extptr_t rel, std::string file_name, list options_sexps) {
+	// Converted ahead of the handler: a malformed option is refused with cpp11::stop()
+	auto options = ListToVectorOfValue(options_sexps);
+
 	EndOpenResults(*rel->rel->context->GetContext());
 	ScopedInterruptHandler signal_handler(rel->rel->context->GetContext());
 
-	rel->rel->WriteParquet(file_name, ListToVectorOfValue(options_sexps));
+	rel->rel->WriteParquet(file_name, std::move(options));
 
 	signal_handler.HandleInterrupt();
 }
 
 [[cpp11::register]] void rapi_rel_to_csv(duckdb::rel_extptr_t rel, std::string file_name, list options_sexps) {
+	// Converted ahead of the handler: a malformed option is refused with cpp11::stop()
+	auto options = ListToVectorOfValue(options_sexps);
+
 	EndOpenResults(*rel->rel->context->GetContext());
 	ScopedInterruptHandler signal_handler(rel->rel->context->GetContext());
 
-	rel->rel->WriteCSV(file_name, ListToVectorOfValue(options_sexps));
+	rel->rel->WriteCSV(file_name, std::move(options));
 
 	signal_handler.HandleInterrupt();
 }

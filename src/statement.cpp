@@ -172,14 +172,18 @@ static cpp11::list construct_retlist(duckdb::unique_ptr<PreparedStatement> stmt,
 	// if another query is already executing, providing fast failure instead of deadlock.
 	ScopedInterruptHandler signal_handler(conn->conn->context);
 
-	D_ASSERT(conn->db->env == R_NilValue);
+	// Restored rather than reset: a call that fails signals its error with this frame still on the stack,
+	// and a calling handler may prepare a statement on a connection of the same database from there.
+	auto old_env = conn->db->env;
+	auto old_env_convert_opts = conn->db->env_convert_opts;
+	auto old_registered_dfs = conn->db->registered_dfs;
 	conn->db->env = (SEXP)env;
 	conn->db->env_convert_opts = &conn->convert_opts;
 	conn->db->registered_dfs = Rf_cons(R_NilValue, R_NilValue);
 	duckdb_httplib::detail::scope_exit reset_db_env([&]() {
-		conn->db->env = R_NilValue;
-		conn->db->env_convert_opts = nullptr;
-		conn->db->registered_dfs = R_NilValue;
+		conn->db->env = old_env;
+		conn->db->env_convert_opts = old_env_convert_opts;
+		conn->db->registered_dfs = old_registered_dfs;
 	});
 
 	vector<unique_ptr<SQLStatement>> statements;
@@ -191,11 +195,11 @@ static cpp11::list construct_retlist(duckdb::unique_ptr<PreparedStatement> stmt,
 		ErrorData error(ex);
 		error.AddErrorLocation(query);
 		// Pass ErrorData directly to preserve rich error information
-		rapi_error_with_context("rapi_prepare", error);
+		signal_handler.Error("rapi_prepare", error);
 	}
 	if (statements.empty()) {
 		// no statements to execute
-		rapi_error_with_context("rapi_prepare", "No statements to execute");
+		signal_handler.Error("rapi_prepare", "No statements to execute");
 	}
 
 	// When extensions are disallowed for this driver (an affected non-libstdc++
@@ -213,7 +217,7 @@ static cpp11::list construct_retlist(duckdb::unique_ptr<PreparedStatement> stmt,
 	if (!conn->db->allow_extensions) {
 		for (auto &statement : statements) {
 			if (statement->type == StatementType::LOAD_STATEMENT) {
-				rapi_error_with_context("load_extension", "");
+				signal_handler.Error("load_extension", "");
 			}
 		}
 	}
@@ -233,11 +237,11 @@ static cpp11::list construct_retlist(duckdb::unique_ptr<PreparedStatement> stmt,
 			} catch (std::exception &ex) {
 				ErrorData error(ex);
 				error.AddErrorLocation(query);
-				rapi_error_with_context("rapi_prepare", error);
+				signal_handler.Error("rapi_prepare", error);
 			}
 			for (auto &fragment : expanded.statements) {
 				if (fragment->type == StatementType::LOAD_STATEMENT) {
-					rapi_error_with_context("load_extension", "");
+					signal_handler.Error("load_extension", "");
 				}
 			}
 		}
@@ -263,7 +267,7 @@ static cpp11::list construct_retlist(duckdb::unique_ptr<PreparedStatement> stmt,
 				// `GetErrorObject()`, not `GetError()`: the latter is the formatted
 				// message, and rebuilding an `ErrorData` from it would report every
 				// failure as INVALID with no extra info.
-				rapi_error_with_context("rapi_prepare", res->GetErrorObject());
+				signal_handler.Error("rapi_prepare", res->GetErrorObject());
 			}
 		}
 	}
