@@ -3,16 +3,15 @@
 # the sum of two DECIMAL(38, 2) is a DECIMAL(39, 2).
 # It reads as `numeric`, as the narrower widths do (handbook/usage/types/README.md).
 
-wide_decimal_types <- c(
-  "DECIMAL(39, 2)",
-  "DECIMAL(76, 10)",
-  "DECIMAL(255, 0)",
-  "DECIMAL(300, 150)"
-)
-
 test_that("a wide DECIMAL reads as numeric", {
   con <- local_con()
 
+  wide_decimal_types <- c(
+    "DECIMAL(39, 2)",
+    "DECIMAL(76, 10)",
+    "DECIMAL(255, 0)",
+    "DECIMAL(300, 150)"
+  )
   for (type in wide_decimal_types) {
     res <- dbGetQuery(
       con,
