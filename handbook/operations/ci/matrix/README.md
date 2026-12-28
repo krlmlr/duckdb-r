@@ -2,7 +2,8 @@
 
 Which platforms and R versions the `rcc` check covers
 ([`per-commit/`](/handbook/operations/ci/per-commit/README.md)),
-and how an entry gets added.
+how an entry gets added,
+and what the coverage status that the check's smoke test feeds tolerates.
 The matrix is *derived, not listed*:
 [cynkratemplate's `versions-matrix/`](https://github.com/cynkra/cynkratemplate/blob/main/.github/actions/versions-matrix/action.R)
 reads the live R tag list and this package's `Depends: R` floor,
@@ -41,16 +42,12 @@ the mechanism by which one matrix row can flip any knob
 ## The coverage status
 
 Codecov compares the total coverage of a commit with its base's and posts the result as `codecov/project`.
-The total is not stable: runs on identical package code read between 61.65% and 61.72% in the last weeks of 2026,
-and the largest drop reported for a change that touched no package code was 0.06 points.
-The package's own files in `src/` read the same in every run compared.
-The lines that flap are in engine and third-party headers under `src/duckdb/` whose inline code is compiled into the glue,
-such as `fmt/format.h`, `fast_float.h`, `httplib.hpp` and `type_util.hpp`.
-Why they flap is not established.
-
-[`codecov.yml`](/codecov.yml) therefore gives the project status a `threshold` of 0.1 points with `target: auto`:
-a drop within the noise passes, and a larger one still fails.
+The total varies between runs on identical package code
+([`experiments/2026-12-28-coverage-noise/`](/experiments/2026-12-28-coverage-noise/README.md)).
+[`codecov.yml`](/codecov.yml) therefore lets the project status tolerate a drop of 0.1 points, with `target: auto`:
+a drop within the variation passes, and a larger one still fails.
 The patch status, which judges only the lines a change touches, keeps its default.
+Why the total varies is not established, and [#309](https://github.com/krlmlr/duckdb-r/pull/309) tracks it.
 
 ## A dependency that will not build
 

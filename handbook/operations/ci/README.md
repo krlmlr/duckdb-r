@@ -8,4 +8,4 @@ so a lost or repeated run changes nothing that was already decided.
 
 * [`workflows/`](workflows/) — the workflow inventory
 * [`per-commit/`](per-commit/) — `each`, `rcc`, the verdict store
-* [`matrix/`](matrix/) — platforms and R versions
+* [`matrix/`](matrix/) — platforms and R versions, and the coverage status
