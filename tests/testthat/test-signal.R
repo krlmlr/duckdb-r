@@ -63,7 +63,7 @@ test_that("a calling handler can query another connection while a failed stateme
     dbGetQuery(con, "SELECT * FROM no_such_table"),
     function() dbGetQuery(other, "SELECT 1 AS x")
   )
-  expect_identical(result, data.frame(x = 1L))
+  expect_identical(result, list(data.frame(x = 1L)))
 })
 
 test_that("a calling handler can query the failing connection while the error is signalled", {
@@ -74,7 +74,7 @@ test_that("a calling handler can query the failing connection while the error is
     dbGetQuery(con, "SELECT * FROM no_such_table"),
     function() dbGetQuery(con, "SELECT x FROM t")
   )
-  expect_identical(result, data.frame(x = 42L))
+  expect_identical(result, list(data.frame(x = 42L)))
 
   # The connection is as usable after the error as inside its handler
   expect_identical(dbGetQuery(con, "SELECT x FROM t"), data.frame(x = 42L))
@@ -87,7 +87,7 @@ test_that("a calling handler can query while a parse error is signalled", {
     dbGetQuery(con, "SELEC 1"),
     function() dbGetQuery(con, "SELECT 1 AS x")
   )
-  expect_identical(result, data.frame(x = 1L))
+  expect_identical(result, list(data.frame(x = 1L)))
 })
 
 test_that("a calling handler can query while the error of an earlier statement of several is signalled", {
@@ -97,7 +97,7 @@ test_that("a calling handler can query while the error of an earlier statement o
     dbExecute(con, "SELECT * FROM no_such_table; SELECT 1"),
     function() dbGetQuery(con, "SELECT 1 AS x")
   )
-  expect_identical(result, data.frame(x = 1L))
+  expect_identical(result, list(data.frame(x = 1L)))
 })
 
 test_that("a calling handler can query while the refusal to load an extension is signalled", {
@@ -107,7 +107,7 @@ test_that("a calling handler can query while the refusal to load an extension is
     dbExecute(con, "LOAD httpfs"),
     function() dbGetQuery(con, "SELECT 1 AS x")
   )
-  expect_identical(result, data.frame(x = 1L))
+  expect_identical(result, list(data.frame(x = 1L)))
 })
 
 test_that("a calling handler can query while a bind error is signalled", {
@@ -119,7 +119,7 @@ test_that("a calling handler can query while a bind error is signalled", {
     dbBind(res, list("a")),
     function() dbGetQuery(con, "SELECT 1 AS x")
   )
-  expect_identical(result, data.frame(x = 1L))
+  expect_identical(result, list(data.frame(x = 1L)))
 })
 
 test_that("a calling handler can query while an execution error is signalled", {
@@ -130,7 +130,7 @@ test_that("a calling handler can query while an execution error is signalled", {
     dbGetQuery(con, "SELECT error('boom') FROM range(3)"),
     function() dbGetQuery(con, "SELECT 1 AS x")
   )
-  expect_identical(result, data.frame(x = 1L))
+  expect_identical(result, list(data.frame(x = 1L)))
 })
 
 test_that("a calling handler can query while an error of the relational API is signalled", {
@@ -142,13 +142,13 @@ test_that("a calling handler can query while an error of the relational API is s
     rel_sql(rel, "SELECT CAST(a AS INTEGER) FROM _"),
     function() dbGetQuery(con, "SELECT 1 AS x")
   )
-  expect_identical(result, data.frame(x = 1L))
+  expect_identical(result, list(data.frame(x = 1L)))
 
   result <- probe_while_signalling(
     rel_to_parquet(rel, tempfile(fileext = ".parquet"), options = list(1)),
     function() dbGetQuery(con, "SELECT 1 AS x")
   )
-  expect_identical(result, data.frame(x = 1L))
+  expect_identical(result, list(data.frame(x = 1L)))
 })
 
 test_that("a calling handler can query while a registration error is signalled", {
@@ -159,7 +159,7 @@ test_that("a calling handler can query while a registration error is signalled",
     duckdb_register(con, "df", data.frame(a = 1), overwrite = FALSE),
     function() dbGetQuery(con, "SELECT 1 AS x")
   )
-  expect_identical(result, data.frame(x = 1L))
+  expect_identical(result, list(data.frame(x = 1L)))
 })
 
 test_that("a finalizer run by a collection can query while a failed statement's error is signalled", {
@@ -191,27 +191,36 @@ test_that("a query is still refused while the error of a scan is signalled under
   dbExecute(con, "SET threads = 1")
   duckdb_register(con, "df", tibble::tibble(a = list(matrix(1:4, 2))))
 
-  results <- list()
-  tryCatch(
-    withCallingHandlers(
-      dbGetQuery(con, "SELECT * FROM df"),
-      error = function(e) {
-        result <- tryCatch(dbGetQuery(other, "SELECT 1 AS x"), error = identity)
-        results <<- c(results, list(result))
-      }
-    ),
-    error = function(e) NULL
+  results <- probe_while_signalling(
+    dbGetQuery(con, "SELECT * FROM df"),
+    function() dbGetQuery(other, "SELECT 1 AS x")
   )
 
-  # Signalled twice: by the scan, where the query of `con` is still running and holds the handler and its lock,
-  # and by the entry point once that query has failed
-  expect_length(results, 2)
+  # The first signal is the scan's, where the query of `con` is still running and holds the handler and its lock.
+  # Only that one is pinned: the entry point's own report of the failed query follows it today,
+  # because the scan reports by calling R underneath the engine.
+  # Once it no longer does (duckdb/duckdb-r#2588, duckdb/duckdb-r#2816), the entry point's is the only signal,
+  # and this test goes, since nothing signals underneath the query then.
+  expect_gte(length(results), 1)
   expect_s3_class(results[[1]], "error")
   expect_match(
     conditionMessage(results[[1]]),
     "already working on another query"
   )
-  expect_identical(results[[2]], data.frame(x = 1L))
+})
+
+test_that("a calling handler under a failed statement can build a relation that scans its environment", {
+  con <- local_con(drv = duckdb(environment_scan = TRUE))
+
+  # rel_from_sql() sets the environment hook that the failing rapi_prepare() still holds, and has to restore it
+  result <- probe_while_signalling(
+    dbGetQuery(con, "SELECT * FROM no_such_table"),
+    function() {
+      local_df <- data.frame(x = 1L)
+      as.data.frame(rapi_rel_to_df(rel_from_sql(con, "SELECT x FROM local_df")))
+    }
+  )
+  expect_identical(result, list(data.frame(x = 1L)))
 })
 
 test_that("an interrupt is raised with the handler released, after an error was", {

@@ -88,7 +88,7 @@ and that R code queries DuckDB as it could right after the error, on the failing
 An error that R code signals underneath a query that is still running leaves the handler installed, since that query still holds its lock:
 the report of a cell a data frame scan cannot convert is one
 ([`architecture/glue/threading/`](/handbook/architecture/glue/threading/README.md)).
-A query that materializes an ALTREP relation while it binds a data frame scan is the exception:
+A query that materializes an ALTREP relation while it binds a data frame scan is the exception to one handler at a time:
 a relation of another connection runs under the outer call's handler,
 and one of the same connection fails, since its query holds the lock it would wait for.
 
