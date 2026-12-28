@@ -38,6 +38,20 @@ Entries carry extra environment through the generic `env` field —
 the mechanism by which one matrix row can flip any knob
 ([`build/configuration/`](/handbook/build/configuration/README.md)).
 
+## The coverage status
+
+Codecov compares the total coverage of a commit with its base's and posts the result as `codecov/project`.
+The total is not stable: runs on identical package code read between 61.65% and 61.72% in the last weeks of 2026,
+and the largest drop reported for a change that touched no package code was 0.06 points.
+The package's own files in `src/` read the same in every run compared.
+The lines that flap are in engine and third-party headers under `src/duckdb/` whose inline code is compiled into the glue,
+such as `fmt/format.h`, `fast_float.h`, `httplib.hpp` and `type_util.hpp`.
+Why they flap is not established.
+
+[`codecov.yml`](/codecov.yml) therefore gives the project status a `threshold` of 0.1 points with `target: auto`:
+a drop within the noise passes, and a larger one still fails.
+The patch status, which judges only the lines a change touches, keeps its default.
+
 ## A dependency that will not build
 
 An entry is only as useful as the dependency set it can install,

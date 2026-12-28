@@ -1,0 +1,12 @@
+# Handbook: handbook/operations/ci/matrix/README.md
+#
+# The project status compares a commit's total coverage with its base's.
+# The threshold is the drop it tolerates, set just above the measured run-to-run noise:
+# runs on identical package code read between 61.65% and 61.72%, 0.07 points apart.
+# A drop beyond 0.1 points still fails, and the patch status keeps its default.
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 0.1%
