@@ -75,3 +75,45 @@ test_that("disconnect releases a result parked during an R callback (#2934)", {
     list(db_path = db_path, pkg = pkg)
   ))
 })
+
+test_that("a connection finalized while R code runs under a query does not wait for the client context lock (#3086)", {
+  # An abandoned statement of the executing connection is parked by its finalizer.
+  # The finalizer of the other connection disconnects, which destroyed what was parked,
+  # under the lock that the query holds on the same thread.
+  out <- run_under_query(function(holder) {
+    holder$res <- NULL
+    gc()
+    holder$other <- NULL
+    gc()
+  })
+
+  expect_true(out$under_query)
+  expect_equal(out$x, 1:3)
+  # What stayed parked is destroyed by the disconnect that follows the query
+  expect_true(out$released)
+})
+
+test_that("a connection finalized while R code runs under the fetch of a streamed result does not wait for the client context lock (#3086)", {
+  out <- run_under_query(streamed = TRUE, function(holder) {
+    holder$res <- NULL
+    gc()
+    holder$other <- NULL
+    gc()
+  })
+
+  expect_true(out$under_query)
+  expect_true(out$submitted_before_pull)
+  expect_equal(out$x, 1:3)
+  expect_true(out$released)
+})
+
+test_that("a result cleared and a connection disconnected while R code runs under a query do not wait for the client context lock (#3086)", {
+  out <- run_under_query(function(holder) {
+    DBI::dbClearResult(holder$res)
+    DBI::dbDisconnect(holder$other, shutdown = TRUE)
+  })
+
+  expect_true(out$under_query)
+  expect_equal(out$x, 1:3)
+  expect_true(out$released)
+})

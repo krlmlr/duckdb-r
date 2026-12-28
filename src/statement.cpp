@@ -60,7 +60,10 @@ void RCallbackScope::Park(duckdb::unique_ptr<ParkedBase> object) {
 // duckdb call that made the callback, which still holds the lock. Draining has
 // to wait for an entry point, where R is the caller and nothing is held.
 void RCallbackScope::Drain() {
-	if (Active()) {
+	// A query that R's thread executes holds the lock as well, and runs R code that no scope marks:
+	// a function of an extension, an Arrow stream backed by an R function.
+	// A connection finalized or disconnected there drains at a later entry point (#3086).
+	if (Active() || ScopedInterruptHandler::IsActive()) {
 		return;
 	}
 	// Swap first: destroying a statement runs duckdb code, which may register
@@ -111,16 +114,10 @@ void RQueryResult::EndForAnotherStatement() {
 } // namespace duckdb
 
 [[cpp11::register]] void rapi_release(duckdb::stmt_eptr_t stmt) {
+	// Parked by its destructor like any other, and destroyed at once after those parked before it,
+	// unless R's thread may hold the lock: Drain() knows.
+	delete stmt.release();
 	RCallbackScope::Drain();
-
-	auto stmt_ptr = stmt.release();
-	if (stmt_ptr) {
-		// Released by R, which holds nothing unless a callback is running
-		if (!RCallbackScope::Active()) {
-			stmt_ptr->stmt.reset();
-		}
-		delete stmt_ptr;
-	}
 }
 
 // Every entry point that takes a statement asks this first: the pointer may have been released by dbClearResult().
