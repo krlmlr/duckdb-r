@@ -20,8 +20,8 @@
 # There the climb would pass `dbSendQuery()` and name `.local()` or `sql_exec()`, whoever happened to call it.
 # The method frame's own call is the generic's call on every R version.
 # The frame still goes to rlang as `.trace_bottom`, so the backtrace ends at that call, as it does for a frame passed as `call`.
-# rlang knows `.trace_bottom` from 1.0.3, the floor below which the package does not use rlang and this function is never reached
-# (`has_rlang()`).
+# rlang knows `.trace_bottom` from 1.0.3.
+# Below that floor `has_rlang()` is false, the package does not use rlang, and this function is never reached.
 # Every other frame is passed on untouched, and an S3 method frame keeps rlang's relabelling to its generic.
 rethrow_error_from_rapi <- function(e, call) {
   # https://github.com/duckdb/duckdb-r/issues/519

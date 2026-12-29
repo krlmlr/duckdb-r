@@ -32,5 +32,73 @@ test_that("the version is that of the loaded rlang", {
     as.character(rlang_version()),
     unname(getNamespaceVersion("rlang"))
   )
-  expect_true(has_rlang())
+})
+
+test_that("loading beside an rlang older than the minimum takes the base path", {
+  skip_on_cran()
+  skip_if_not_installed("callr")
+  pkg <- get_package_name()
+  # The subprocess loads the installed package, which under `load_all()` is not the code under test.
+  skip_if(
+    !is.null(asNamespace(pkg)[[".__DEVTOOLS__"]]),
+    "needs the installed package"
+  )
+
+  # A stand-in for an old rlang: it carries the version and the functions `.onLoad()` would swap in.
+  # A real one cannot be installed here, and the version is all the decision reads.
+  src <- file.path(withr::local_tempdir(), "rlang")
+  dir.create(file.path(src, "R"), recursive = TRUE)
+  writeLines(
+    c(
+      "Package: rlang",
+      "Version: 1.0.2",
+      "Title: Stand-In for an Old rlang",
+      "Description: Carries a version and nothing that works.",
+      "License: MIT"
+    ),
+    file.path(src, "DESCRIPTION")
+  )
+  funs <- c(
+    "is_interactive",
+    "abort",
+    "check_dots_empty0",
+    "inform",
+    "arg_match",
+    "try_fetch"
+  )
+  writeLines(
+    paste0("export(", paste(funs, collapse = ", "), ")"),
+    file.path(src, "NAMESPACE")
+  )
+  writeLines(
+    paste0(funs, " <- function(...) stop(\"stand-in\")"),
+    file.path(src, "R", "rlang.R")
+  )
+  lib <- withr::local_tempdir()
+  callr::rcmd(
+    "INSTALL",
+    c(paste0("--library=", lib), "--no-test-load", src),
+    fail_on_status = TRUE
+  )
+
+  out <- callr::r(
+    function(pkg) {
+      ns <- asNamespace(pkg)
+      list(
+        rlang = as.character(ns$rlang_version()),
+        has_rlang = ns$has_rlang(),
+        bare = identical(ns$rethrow_rapi_prepare, ns$rapi_prepare),
+        base_error = identical(ns$rapi_error, ns$rapi_error_base),
+        base_abort = identical(environment(ns$abort), ns)
+      )
+    },
+    args = list(pkg = pkg),
+    libpath = c(lib, .libPaths())
+  )
+
+  expect_equal(out$rlang, "1.0.2")
+  expect_false(out$has_rlang)
+  expect_true(out$bare)
+  expect_true(out$base_error)
+  expect_true(out$base_abort)
 })
