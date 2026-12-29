@@ -3,8 +3,9 @@
 # TEMPORARY: this workflow and `.github/issue-3092/` live on the branch `claude/issue-3092-without-r` only.
 # They are linked from the experiment record in krlmlr/duckdb-r#324 and never merge.
 #
-# Each leg builds the CLI from duckdb/duckdb with GCC 14, runs the SQL (red), applies the fix, rebuilds, runs it again (green).
-# The official v2.0.1 CLI runs the same SQL as the contrast.
+# Each leg builds the CLI from duckdb/duckdb with GCC 14 at -O2, writes files with the unchanged engine (red) and with the fix (green),
+# and reads `affected.duckdb`, a file an affected build wrote, with the released CLIs, both builds,
+# and a build whose reader tolerates the surplus runs. The Verdict step asserts red and green.
 
 name: issue-3092-without-r
 
@@ -32,7 +33,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: windows v2.0.1, os: windows-2022, sha: 8d78114e90a53823803660bf821f6073ac87da8c, describe: v2.0.1 }
+          - { name: linux v2.0.1, os: ubuntu-24.04, sha: 8d78114e90a53823803660bf821f6073ac87da8c, describe: v2.0.1, cache: O2 }
+          - { name: linux v2.0-cyanoptera, os: ubuntu-24.04, sha: 1e6a2584101f14c0700fc9b4b2fb4a482cf9cfa1, describe: v2.0.1-184-g1e6a258410, cache: O2 }
+          - { name: linux main, os: ubuntu-24.04, sha: 7598e96c68a90a40c1ff03e0c415d20c2e9c3cbe, describe: v2.1.0-0-g7598e96c68, cache: O2 }
+          - { name: windows v2.0.1, os: windows-2022, sha: 8d78114e90a53823803660bf821f6073ac87da8c, describe: v2.0.1, cache: O2-noarch }
     defaults:
       run:
         shell: bash
@@ -52,9 +56,10 @@ jobs:
           path: duckdb
 
       - uses: actions/cache/restore@v5
+        id: ccache
         with:
           path: .ccache
-          key: issue-3092-without-r-O2-noarch-${{ matrix.name }}
+          key: issue-3092-without-r-${{ matrix.cache }}-${{ matrix.name }}
 
       - name: Toolchain (Linux)
         if: runner.os == 'Linux'
@@ -101,9 +106,10 @@ jobs:
           cp "build/duckdb$EXE" "red$EXE"
 
       - uses: actions/cache/save@v5
+        if: steps.ccache.outputs.cache-hit != 'true'
         with:
           path: .ccache
-          key: issue-3092-without-r-O2-noarch-${{ matrix.name }}
+          key: issue-3092-without-r-${{ matrix.cache }}-${{ matrix.name }}
 
       - name: Apply the fix and rebuild
         run: |
@@ -175,8 +181,8 @@ jobs:
 
       - name: Verdict
         run: |
-          cat verdicts.txt >> "$GITHUB_STEP_SUMMARY"
-          grep -q "^VERDICT red.*read FAULT [0-9]*; update FAULT" verdicts.txt || [ "$RUNNER_OS" = Windows ]
+          sed 's/^/- /' verdicts.txt >> "$GITHUB_STEP_SUMMARY"
+          grep -q "^VERDICT red.*read FAULT .*update FAULT" verdicts.txt 
           grep -qx "VERDICT green, 100 runs: write OK 100; read OK 100; update OK 100;" verdicts.txt
 
       - name: Keep the CLIs
