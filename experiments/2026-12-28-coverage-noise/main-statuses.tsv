@@ -1,0 +1,44 @@
+7b54552	d74e1fc	codecov/patch	success	Coverage not affected when comparing d74e1fc...7b54552	2026-12-28T21:22:40Z
+7b54552	d74e1fc	codecov/project	failure	61.68% (-0.03%) compared to d74e1fc	2026-12-28T21:22:40Z
+d74e1fc	86df5e8	codecov/project	failure	61.71% (-0.01%) compared to 86df5e8	2026-12-16T01:41:01Z
+d74e1fc	86df5e8	codecov/project	success	61.71% (-0.01%) compared to 86df5e8, passed because coverage increased by 0% when compared to adjusted base (61.71%)	2026-12-14T01:51:10Z
+d74e1fc	86df5e8	codecov/project	failure	61.70% (-0.02%) compared to 86df5e8	2026-12-13T01:48:30Z
+d74e1fc	86df5e8	codecov/project	success	61.71% (+0.00%) compared to 86df5e8	2026-12-11T02:06:15Z
+d74e1fc	86df5e8	codecov/patch	success	Coverage not affected when comparing 86df5e8...d74e1fc	2026-12-10T20:03:58Z
+d74e1fc	86df5e8	codecov/project	failure	61.66% (-0.06%) compared to 86df5e8	2026-12-10T20:03:57Z
+86df5e8	2ea566f	codecov/patch	success	Coverage not affected when comparing 7ba80bc...86df5e8	2026-12-10T19:49:38Z
+86df5e8	2ea566f	codecov/project	success	61.71% (+0.01%) compared to 7ba80bc	2026-12-10T19:49:37Z
+2ea566f	7ba80bc	codecov/patch	success	Coverage not affected when comparing 7ba80bc...2ea566f	2026-12-10T19:56:14Z
+2ea566f	7ba80bc	codecov/project	success	61.70% (+0.00%) compared to 7ba80bc	2026-12-10T19:56:13Z
+7ba80bc	8b6dd3b	codecov/project	success	61.70% (+0.02%) compared to 8b6dd3b	2026-12-09T01:39:33Z
+7ba80bc	8b6dd3b	codecov/project	success	61.71% (+0.02%) compared to 8b6dd3b	2026-12-06T01:36:21Z
+7ba80bc	8b6dd3b	codecov/project	success	61.70% (+0.02%) compared to 8b6dd3b	2026-12-05T01:42:36Z
+7ba80bc	8b6dd3b	codecov/patch	success	Coverage not affected when comparing 8b6dd3b...7ba80bc	2026-12-04T01:56:19Z
+7ba80bc	8b6dd3b	codecov/project	failure	61.66% (-0.02%) compared to 8b6dd3b	2026-12-04T01:56:18Z
+8b6dd3b	b4b1a77	codecov/patch	success	Coverage not affected when comparing b4b1a77...8b6dd3b	2026-12-03T01:52:59Z
+8b6dd3b	b4b1a77	codecov/project	failure	61.68% (-0.04%) compared to b4b1a77	2026-12-03T01:52:58Z
+b4b1a77	32be266	codecov/project	success	61.71% (+0.04%) compared to 32be266	2026-11-29T01:37:52Z
+b4b1a77	32be266	codecov/project	success	61.70% (+0.03%) compared to 32be266	2026-11-28T01:33:58Z
+b4b1a77	32be266	codecov/patch	success	Coverage not affected when comparing 32be266...b4b1a77	2026-11-27T21:34:50Z
+b4b1a77	32be266	codecov/project	success	61.68% (+0.02%) compared to 32be266	2026-11-27T21:34:49Z
+32be266	7873754	codecov/patch	success	Coverage not affected when comparing 7873754...32be266	2026-11-27T19:55:23Z
+32be266	7873754	codecov/project	failure	61.66% (-0.03%) compared to 7873754	2026-11-27T19:55:23Z
+7873754	965a481	codecov/patch	success	Coverage not affected when comparing 965a481...7873754	2026-11-27T19:10:27Z
+7873754	965a481	codecov/project	failure	61.69% (-0.03%) compared to 965a481	2026-11-27T19:10:26Z
+965a481	3f2cf34	codecov/patch	success	Coverage not affected when comparing 3f2cf34...965a481	2026-11-27T17:50:28Z
+965a481	3f2cf34	codecov/project	success	61.72% (+0.05%) compared to 3f2cf34	2026-11-27T17:50:27Z
+3f2cf34	f7f5ee5	codecov/patch	success	Coverage not affected when comparing f7f5ee5...3f2cf34	2026-11-27T17:43:23Z
+3f2cf34	f7f5ee5	codecov/project	failure	61.67% (-0.06%) compared to f7f5ee5	2026-11-27T17:43:23Z
+f7f5ee5	77c935c,1574c2d	codecov/patch	success	Coverage not affected when comparing 77c935c...f7f5ee5	2026-11-27T17:33:05Z
+f7f5ee5	77c935c,1574c2d	codecov/project	success	61.72% (+0.00%) compared to 77c935c	2026-11-27T17:33:04Z
+77c935c	a1a93d5	codecov/project	success	61.72% (-0.01%) compared to a1a93d5, passed because coverage increased by 0% when compared to adjusted base (61.72%)	2026-11-27T01:42:29Z
+77c935c	a1a93d5	codecov/project	success	61.73% (+0.00%) compared to a1a93d5	2026-11-25T01:41:20Z
+77c935c	a1a93d5	codecov/project	success	61.72% (+0.00%) compared to a1a93d5	2026-11-24T01:44:25Z
+77c935c	a1a93d5	codecov/project	failure	61.72% (-0.01%) compared to a1a93d5	2026-11-23T01:57:04Z
+77c935c	a1a93d5	codecov/patch	success	Coverage not affected when comparing a1a93d5...77c935c	2026-11-22T21:12:07Z
+77c935c	a1a93d5	codecov/project	success	61.72% (+0.00%) compared to a1a93d5	2026-11-22T21:12:07Z
+a1a93d5	5405e82	codecov/patch	success	Coverage not affected	2026-11-22T18:13:40Z
+a1a93d5	5405e82	codecov/project	success	No report found to compare against	2026-11-22T18:13:40Z
+8a77654	1b029dc,02f50e2	codecov/project	success	61.78% (-0.01%) compared to 1b029dc, passed because coverage increased by 0% when compared to adjusted base (61.78%)	2026-11-22T02:02:31Z
+8a77654	1b029dc,02f50e2	codecov/patch	success	Coverage not affected when comparing 1b029dc...8a77654	2026-11-21T22:18:27Z
+8a77654	1b029dc,02f50e2	codecov/project	failure	61.77% (-0.02%) compared to 1b029dc	2026-11-21T22:18:26Z

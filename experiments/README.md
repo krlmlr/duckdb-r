@@ -168,6 +168,9 @@ This file is what names the contents, so nothing here is an orphan.
   what `range()`, `mean()`, `anyNA()`, `unique()` and `c()` cost on a converted column of `rel_to_altrep()` against a plain vector,
   before and after #2890 gave the atomic classes per-element methods that skip the guard.
   Supports [`architecture/glue/altrep/`](/handbook/architecture/glue/altrep/README.md).
+* [`2026-12-28-coverage-noise/`](2026-12-28-coverage-noise/):
+  how far the total coverage Codecov reports moves between runs on identical package code, and which files' lines differ.
+  Supports [`operations/ci/matrix/`](/handbook/operations/ci/matrix/README.md).
 
 Adding one: create the directory, name it for the date and the topic,
 open its `README.md` with what and when and on what,
