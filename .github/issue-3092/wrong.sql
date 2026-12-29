@@ -1,0 +1,8 @@
+SET threads = 1;
+ATTACH 'w.duckdb' AS db (BLOCK_SIZE 16384);
+USE db;
+CREATE TABLE "" AS SELECT CASE WHEN i % 2048 % 500 < 200 OR i % 2048 % 500 >= 300 OR i % 2048 >= 1500 THEN 1 END AS a0, CASE WHEN i % 2048 >= 32 THEN 1 END AS b1, CASE WHEN i % 2048 % 500 < 200 OR i % 2048 % 500 >= 300 OR i % 2048 >= 1500 THEN 1 END AS a2, CASE WHEN i % 2048 >= 32 THEN 1 END AS b3, CASE WHEN i % 2048 % 500 < 200 OR i % 2048 % 500 >= 300 OR i % 2048 >= 1500 THEN 1 END AS a4, CASE WHEN i % 2048 >= 32 THEN 1 END AS b5, CASE WHEN i % 2048 % 500 < 200 OR i % 2048 % 500 >= 300 OR i % 2048 >= 1500 THEN 1 END AS a6, CASE WHEN i % 2048 >= 32 THEN 1 END AS b7 FROM range(8192) r(i);
+CREATE VIEW w AS SELECT * FROM "";
+CHECKPOINT;
+SELECT count(*) FILTER (b1 IS NULL) AS nulls_b1, count(*) FILTER (b3 IS NULL) AS nulls_b3, count(*) FILTER (b5 IS NULL) AS nulls_b5, count(*) FILTER (b7 IS NULL) AS nulls_b7, 128 AS expected FROM w;
+SELECT start, compression, segment_type, column_name FROM pragma_storage_info('') WHERE segment_type = 'VALIDITY';

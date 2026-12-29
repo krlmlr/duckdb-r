@@ -32,7 +32,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: windows v2.0.1, os: windows-2022, sha: 8d78114e90a53823803660bf821f6073ac87da8c, describe: v2.0.1 }
+          - { name: linux v2.0.1, os: ubuntu-24.04, sha: 8d78114e90a53823803660bf821f6073ac87da8c, describe: v2.0.1 }
     defaults:
       run:
         shell: bash
@@ -78,17 +78,17 @@ jobs:
           echo "$bin" >> "$GITHUB_PATH"
           { echo "CC=$bin/gcc.exe"; echo "CXX=$bin/g++.exe"; echo "EXTRA="; echo "EXE=.exe"; } >> "$GITHUB_ENV"
 
-      - name: Official CLI v2.0.1
+      - name: Official CLIs
         run: |
-          export SUMMARY="$GITHUB_STEP_SUMMARY"
-          mkdir official && cd official
-          if [ "$RUNNER_OS" = Windows ]; then p=duckdb-cli-windows-amd64.zip; else p=duckdb-cli-linux-amd64.tar.gz; fi
-          gh release download v2.0.1 --repo duckdb/duckdb --pattern "$p"
-          case "$p" in *.zip) unzip -q "$p" ;; *) tar xzf "$p" ;; esac
-          cd ..; find official -type f
-          cp "$(find official -type f -name "duckdb$EXE" | head -1)" "official-cli$EXE"
-          "./official-cli$EXE" -csv -c "PRAGMA version; PRAGMA platform"
-          bash repro/.github/issue-3092/run.sh "official CLI" "./official-cli$EXE" write-filled.sql 20
+          for v in 2.0.0 2.0.1; do
+            mkdir "official-$v" && cd "official-$v"
+            if [ "$RUNNER_OS" = Windows ]; then p='*cli-windows-amd64.zip'; else p='*cli-linux-amd64.tar.gz'; fi
+            gh release download "v$v" --repo duckdb/duckdb --pattern "$p" || { gh release view "v$v" --repo duckdb/duckdb --json assets --jq '.assets[].name'; exit 1; }
+            case "$p" in *.zip) unzip -q ./*.zip ;; *) tar xzf ./*.tar.gz ;; esac
+            cd ..; cp "$(find "official-$v" -type f -name "duckdb$EXE" | head -1)" "cli-$v$EXE"
+            "./cli-$v$EXE" -csv -c "PRAGMA version; PRAGMA platform"
+          done
+          bash repro/.github/issue-3092/run.sh "official CLI 2.0.1" "./cli-2.0.1$EXE" 50
 
       - name: Build the unchanged engine
         run: |
@@ -110,29 +110,44 @@ jobs:
           cat ninja2.log | tail -8
           cp "build/duckdb$EXE" "green$EXE"
 
-      - name: Run
+      - name: Apply the reader's tolerance on top and rebuild
+        run: |
+          patch -d duckdb -p1 < repro/.github/issue-3092/reader.patch
+          ninja -C build shell > ninja3.log || { tail -60 ninja3.log; exit 1; }
+          cp "build/duckdb$EXE" "tolerant$EXE"
+
+      - name: "Writing"
         run: |
           export SUMMARY="$GITHUB_STEP_SUMMARY"
           s=repro/.github/issue-3092
-          o=$(find build -name 'ub_duckdb_storage_compression_roaring.cpp.o*' | head -1)
-          "./red$EXE" -csv -c "PRAGMA version; PRAGMA platform; SELECT name, value FROM duckdb_settings() WHERE name LIKE '%storage%'"
-          (cat $s/write.sql; echo "SELECT column_name, segment_type, compression, start, count FROM pragma_storage_info('t');") | "./red$EXE" -csv; ls -l t.duckdb; rm t.duckdb
+          "./red$EXE" -csv -c "PRAGMA version; PRAGMA platform"
           for b in red green; do
-            bash $s/run.sh "$b, plain heap" "./$b$EXE" write.sql 50 "$PWD/$b-plain.duckdb"
-            bash $s/run.sh "$b, 0x30 left in freed blocks" "./$b$EXE" write-filled.sql 50 "$PWD/$b-filled.duckdb"
+            bash $s/run.sh "$b" "./$b$EXE" 100 "$PWD/$b-named.duckdb"
+            SHORT=1 bash $s/run.sh "$b, short table name" "./$b$EXE" 50 "$PWD/$b-short.duckdb"
             if [ "$RUNNER_OS" = Linux ]; then
-              for v in 207 253 1; do
-                TUNABLES=glibc.malloc.perturb=$v:glibc.malloc.tcache_count=0 \
-                  bash $s/run.sh "$b, malloc fills with $((v ^ 255))" "./$b$EXE" write.sql 10 "$PWD/$b-$v.duckdb"
-              done
+              SHORT=1 TUNABLES=glibc.malloc.perturb=207:glibc.malloc.tcache_count=0 \
+                bash $s/run.sh "$b, short table name, malloc fills with 0x30" "./$b$EXE" 20 "$PWD/$b-malloc.duckdb"
             fi
           done
           for f in red-*.duckdb green-*.duckdb; do [ -e "$f" ] || continue; ls -l "$f"; sha256sum "$f"; echo "BASE64 $f"; gzip -9nc "$f" | base64 -w 200; echo END; done
 
+      - name: "Reading"
+        run: |
+          s=repro/.github/issue-3092
+          if [ -e $s/affected.duckdb.gz ]; then gzip -dc $s/affected.duckdb.gz > affected.duckdb; else cp red-named.duckdb affected.duckdb; fi
+          sha256sum affected.duckdb
+          for b in cli-2.0.0 cli-2.0.1 red green tolerant; do
+            echo "READ $b: $("./$b$EXE" -csv -noheader -c "SELECT library_version || ' ' || source_id FROM pragma_version()")"
+            "./$b$EXE" -csv -readonly affected.duckdb < $s/read.sql || echo "exit status $?"
+            cp affected.duckdb u.duckdb; "./$b$EXE" -csv u.duckdb < $s/update.sql || echo "exit status $?"
+            "./$b$EXE" -csv -readonly u.duckdb < $s/read.sql || echo "exit status $?"
+          done
+          for b in cli-2.0.0 cli-2.0.1 red green; do echo "WRONG $b"; rm -f w.duckdb*; "./$b$EXE" -csv < $s/wrong.sql || true; done
+
       - name: Keep the CLIs
         run: |
-          mkdir keep && cp "red$EXE" "green$EXE" keep/
-          [ "$RUNNER_OS" = Windows ] || strip keep/red keep/green
+          mkdir keep && cp "red$EXE" "green$EXE" "tolerant$EXE" keep/
+          [ "$RUNNER_OS" = Windows ] || strip keep/*
       - uses: actions/upload-artifact@v6
         with:
           name: cli ${{ matrix.name }}
