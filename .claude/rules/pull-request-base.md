@@ -31,7 +31,21 @@ Fix the leaf first and re-derive this, never the other way around._
   Tooling that takes effect only from a release branch's own copy, such as a trigger that fires only for release branches,
   targets that branch and reaches `main` by the forward merge.
   A change to a file `cynkra/cynkratemplate` owns goes to the template too.
+- Open your own change, as the maintainer or an agent, as a staging pull request in the fork `krlmlr/duckdb-r`,
+  into the fork's branch of the same name, never against `duckdb/duckdb-r`;
+  a contributor without push access opens one against `duckdb/duckdb-r`.
+  The `.github/pull.yml` and mirrors leaf on a release branch that still call the fork's branches mirrors are stale:
+  the Pull app that once kept them level is gone for good, and `main` has dropped its configuration.
+- The staging pull request is squashed into the fork's branch, and lands from there in a second step:
+  the maintainer's daily fork-update routine builds `land-vX.Y-<name>-<YYYY-MM-DD>-dev`
+  on `upstream-vX.Y-<name>`, the fork's copy of the canonical branch, and the maintainer pushes that landing branch.
+  The push only fast-forwards the canonical branch, so it fails where that branch has moved, and the landing is then rebuilt;
+  `main`'s lands from `land-<YYYY-MM-DD>-dev` on `upstream-main`.
+  After a landing, the fork's branches are synced with the canonical ones, so no forward merge carries landed commits twice.
+- Stage the forward merge as a merge of the release branch into the fork's `main`.
+  The release branch's landing is pushed first, so the canonical release branch holds it before `main`'s landing is pushed,
+  and `main`'s landing re-creates the merge with that landing's head as its second parent.
 - The change reaches the newer lines by a forward merge, so it needs no second pull request,
-  except a `patch/` entry, which is opened against each line whose engine needs it.
-- A landing's review and its forward merge take the bases `series-land` gives them.
+  except a `patch/` entry, which is staged against each line whose engine needs it.
+- A series landing, `<L>-land-dev`, is a separate process: its review and pull request take the bases `series-land` gives them.
 - Leave an open pull request's base alone until the maintainer changes it.
