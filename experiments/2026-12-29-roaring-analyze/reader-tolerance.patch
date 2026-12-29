@@ -1,0 +1,16 @@
+diff --git a/src/storage/compression/roaring/scan.cpp b/src/storage/compression/roaring/scan.cpp
+index 43f803e306..67eaa0f579 100644
+--- a/src/storage/compression/roaring/scan.cpp
++++ b/src/storage/compression/roaring/scan.cpp
+@@ -152,6 +152,11 @@ void CompressedRunContainerScanState::LoadNextRunInternal() {
+ 		return;
+ 	}
+ 	uint16_t start = segment++;
++	if (run_index && start >= ROARING_CONTAINER_SIZE) {
++		// The per-segment counts hold no further run: a writer with an uninitialized flag claimed more runs than it wrote.
++		finished = true;
++		return;
++	}
+ 	start += data[(run_index * 2) + 0];
+ 
+ 	uint16_t end = segment++;
