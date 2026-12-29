@@ -32,9 +32,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux v2.0.1, os: ubuntu-24.04, sha: 8d78114e90a53823803660bf821f6073ac87da8c, describe: v2.0.1 }
-          - { name: linux v2.0-cyanoptera, os: ubuntu-24.04, sha: 1e6a2584101f14c0700fc9b4b2fb4a482cf9cfa1, describe: v2.0.1-184-g1e6a258410 }
-          - { name: linux main, os: ubuntu-24.04, sha: 7598e96c68a90a40c1ff03e0c415d20c2e9c3cbe, describe: v2.1.0-0-g7598e96c68 }
+          - { name: windows v2.0.1, os: windows-2022, sha: 8d78114e90a53823803660bf821f6073ac87da8c, describe: v2.0.1 }
     defaults:
       run:
         shell: bash
@@ -53,7 +51,7 @@ jobs:
           ref: ${{ matrix.sha }}
           path: duckdb
 
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
         with:
           path: .ccache
           key: issue-3092-without-r-O2-${{ matrix.name }}
@@ -101,6 +99,19 @@ jobs:
           tail -1 ninja.log; ccache -s
           ninja -C build -t commands shell | grep "ub_duckdb_storage_compression_roaring.cpp.o" | grep -o " -[Ofg][^ ]*" | tr "\n" " " || true; echo
           cp "build/duckdb$EXE" "red$EXE"
+
+      - uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: issue-3092-without-r-O2-${{ matrix.name }}
+
+      - name: Look at the crash
+        run: |
+          (objdump -p red.exe | grep 'DLL Name\|SizeOfStack') || true
+          for a in "-version" "-c 'SELECT 1'" "-csv -c 'SELECT 1'"; do eval "./red.exe $a" || echo "$a: exit $?"; done
+          echo 'SELECT 1;' | ./red.exe -csv || echo "stdin: exit $?"
+          which gdb || true
+          gdb -batch -ex run -ex 'bt 25' -ex 'info registers rip rsp' -ex 'x/6i $pc' --args ./red.exe -csv -c "SELECT 1" 2>&1 | tail -60 || true
 
       - name: Apply the fix and rebuild
         run: |
