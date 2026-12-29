@@ -34,14 +34,38 @@ What is settled:
   targets that branch like any other change and reaches `main` by the forward merge.
   The release-branch pattern in the `pull_request` trigger of `R-CMD-check.yaml` is such a change,
   and a change to a file `cynkra/cynkratemplate` owns goes to the template too, as `operations/ci/workflows/` says.
-* A `patch/` entry is opened against each line whose engine needs it,
+* **The maintainer's and agents' changes are staged in the fork**, [`krlmlr/duckdb-r`](https://github.com/krlmlr/duckdb-r), and land from there.
+  Such a change is a staging pull request into the fork's branch of the same name, `main` or `vX.Y-<name>`,
+  never one against [`duckdb/duckdb-r`](https://github.com/duckdb/duckdb-r).
+  A contributor without push access opens a pull request against `duckdb/duckdb-r`, its head a branch of their own fork.
+  The Pull app that once kept these branches level is gone for good, and `main` has dropped its configuration
+  ([krlmlr/duckdb-r#264](https://github.com/krlmlr/duckdb-r/pull/264)),
+  so the `.github/pull.yml` and the [`mirrors/`](/handbook/branches/mirrors/README.md) leaf on this branch,
+  which still call these branches mirrors, are stale until a follow-up updates them.
+* **A staged change lands in two steps.**
+  The staging pull request is squashed into the fork's branch.
+  The maintainer's daily fork-update routine, which lives outside this repository,
+  then builds the landing branch `land-vX.Y-<name>-<YYYY-MM-DD>-dev` in the fork,
+  on `upstream-vX.Y-<name>`, the fork's copy of the canonical branch,
+  and the maintainer pushes that landing branch onto the canonical branch in `duckdb/duckdb-r`.
+  The push only fast-forwards the canonical branch, so it fails where that branch has moved, and the landing is then rebuilt;
+  `main`'s staged changes land the same way, from `land-<YYYY-MM-DD>-dev` on `upstream-main`.
+  After a landing, the fork's `vX.Y-<name>` and `main` are synced with the canonical branches,
+  so the next forward merge does not carry landed commits a second time.
+* **The forward merge is staged in the fork too**, as a merge of `vX.Y-<name>` into the fork's `main`.
+  The release branch's landing is pushed first, so the canonical `vX.Y-<name>` holds it before `main`'s landing is pushed,
+  and `main`'s landing re-creates the staged forward merge with that landing's head as its second parent.
+* **A series landing, `<L>-land-dev`, is a separate process**,
+  and its review and pull request take the bases [`series-land`](/.claude/skills/series-land/SKILL.md) gives them.
+* A `patch/` entry is staged against each line whose engine needs it,
   since a forward merge keeps the newer line's engine, `patch/` included.
-  A landing's review and its forward merge take the bases [`series-land`](/.claude/skills/series-land/SKILL.md) gives them,
-  and an open pull request keeps its base until the maintainer changes it.
-* A pull request lands as a **squash commit**,
+  An open pull request keeps its base until the maintainer changes it.
+* Every pull request except a forward merge is merged as a **squash commit**,
+  a staging pull request into the fork's branch and a contributor's into `duckdb/duckdb-r` alike,
   so the branch becomes one commit and the history stays linear
   ([`branches/invariants/`](/handbook/branches/invariants/README.md));
   a forward merge is the one kept as a merge commit.
+  A staged commit then reaches `duckdb/duckdb-r` with its landing.
   The pull-request title is that commit's subject
   ([`contributors/workflow/`](/handbook/contributors/workflow/README.md)).
 * A review checks the change against the owning leaves of this
@@ -57,9 +81,9 @@ What is settled:
   ([`operations/ci/workflows/`](/handbook/operations/ci/workflows/README.md)).
 * An agent may be asked to watch a pull request — CI, review comments,
   merge conflicts — for the length of a session.
-  Nothing here is scheduled: the only scheduled agent routine in this
-  repository is the series loop
-  ([`operations/vendoring/series-loop/`](/handbook/operations/vendoring/series-loop/README.md)).
+  Nothing here is scheduled: the only scheduled agent routine this repository defines is the series loop
+  ([`operations/vendoring/series-loop/`](/handbook/operations/vendoring/series-loop/README.md)),
+  and the fork-update routine that builds the landing branches above is the maintainer's, defined outside it.
 
 *To deepen: write the flow from lived practice — what an agent
 may do unprompted on a pull request, and what needs the maintainer.*

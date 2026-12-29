@@ -7,8 +7,11 @@ Little of this is codified; what is settled:
   for most changes a release branch, not `main`.
   [`operations/review/`](/handbook/operations/review/README.md) names the branch,
   and owns the review side too: what gets checked, and who drives CI.
+  The maintainer's and agents' pull requests are staged in the fork, `krlmlr/duckdb-r`,
+  and a contributor without push access opens one against `duckdb/duckdb-r`.
   The pull request merges without a merge commit
-  ([`branches/invariants/`](/handbook/branches/invariants/README.md)).
+  ([`branches/invariants/`](/handbook/branches/invariants/README.md));
+  a staged one is squashed into the fork's branch first and reaches `duckdb/duckdb-r` with a later landing.
 * Write the pull request title as a
   [Conventional Commit](https://www.conventionalcommits.org),
   phrased to be read:
