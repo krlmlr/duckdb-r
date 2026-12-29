@@ -17,7 +17,7 @@ on:
       - .github/issue-3092/**
 
 concurrency:
-  group: issue-3092-without-r
+  group: issue-3092-without-r-${{ github.sha }}
   cancel-in-progress: false
 
 permissions:
@@ -33,9 +33,6 @@ jobs:
       matrix:
         include:
           - { name: linux v2.0.1, os: ubuntu-24.04, sha: 8d78114e90a53823803660bf821f6073ac87da8c, describe: v2.0.1 }
-          - { name: linux v2.0-cyanoptera, os: ubuntu-24.04, sha: 1e6a2584101f14c0700fc9b4b2fb4a482cf9cfa1, describe: v2.0.1-184-g1e6a258410 }
-          - { name: linux main, os: ubuntu-24.04, sha: 7598e96c68a90a40c1ff03e0c415d20c2e9c3cbe, describe: v2.1.0-0-g7598e96c68 }
-          - { name: windows v2.0.1, os: windows-2022, sha: 8d78114e90a53823803660bf821f6073ac87da8c, describe: v2.0.1 }
     defaults:
       run:
         shell: bash
@@ -126,3 +123,13 @@ jobs:
                 bash $s/run.sh "$b, roaring-plain.sql, malloc filled with 0x30" "./$b$EXE" $s/roaring-plain.sql 100
             fi
           done
+
+      - name: Keep the CLIs
+        run: |
+          mkdir keep && cp "red$EXE" "green$EXE" keep/
+          [ "$RUNNER_OS" = Windows ] || strip keep/red keep/green
+      - uses: actions/upload-artifact@v6
+        with:
+          name: cli ${{ matrix.name }}
+          path: keep
+          retention-days: 7
