@@ -110,6 +110,27 @@ test_that("a calling handler can query while the refusal to load an extension is
   expect_identical(result, list(data.frame(x = 1L)))
 })
 
+test_that("a calling handler can query while the error of an empty statement is signalled", {
+  con <- local_con()
+
+  result <- probe_while_signalling(
+    dbExecute(con, ""),
+    function() dbGetQuery(con, "SELECT 1 AS x")
+  )
+  expect_identical(result, list(data.frame(x = 1L)))
+})
+
+test_that("a calling handler can query while the error of a PRAGMA's expansion is signalled", {
+  con <- local_con(drv = duckdb(allow_extensions = FALSE))
+
+  # Expanded ahead of running it, to refuse a LOAD it could hold
+  result <- probe_while_signalling(
+    dbExecute(con, sprintf("PRAGMA import_database('%s')", tempfile())),
+    function() dbGetQuery(con, "SELECT 1 AS x")
+  )
+  expect_identical(result, list(data.frame(x = 1L)))
+})
+
 test_that("a calling handler can query while a bind error is signalled", {
   con <- local_con()
   res <- dbSendQuery(con, "SELECT CAST(? AS INTEGER) AS x")
@@ -149,6 +170,17 @@ test_that("a calling handler can query while an error of the relational API is s
     function() dbGetQuery(con, "SELECT 1 AS x")
   )
   expect_identical(result, list(data.frame(x = 1L)))
+
+  result <- probe_while_signalling(
+    rel_to_csv(rel, tempfile(fileext = ".csv"), options = list(1)),
+    function() dbGetQuery(con, "SELECT 1 AS x")
+  )
+  expect_identical(result, list(data.frame(x = 1L)))
+
+  # With options that are well formed, the file is written
+  path <- tempfile(fileext = ".csv")
+  rel_to_csv(rel, path, options = list(header = TRUE))
+  expect_identical(read.csv(path), data.frame(a = "x"))
 })
 
 test_that("a calling handler can query while a registration error is signalled", {
