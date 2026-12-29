@@ -234,6 +234,48 @@ test_that("The environment scan declines a value that is not a data frame", {
   expect_equal(dbGetQuery(con, "FROM y"), y)
 })
 
+test_that("The environment scan keeps no value that is not a data frame", {
+  con <- local_con(drv = duckdb(environment_scan = TRUE))
+
+  # The scan looks up the name of a file, which the engine then reads itself
+  path <- withr::local_tempfile(fileext = ".csv")
+  writeLines(c("a", "1"), path)
+  sql <- paste0("FROM '", path, "'")
+
+  # Nothing but the scan refers to the value of an active binding
+  n <- 0L
+  n_finalized <- 0L
+  makeActiveBinding(
+    path,
+    function() {
+      n <<- n + 1L
+      value <- new.env()
+      reg.finalizer(value, function(e) n_finalized <<- n_finalized + 1L)
+      value
+    },
+    environment()
+  )
+
+  res <- dbSendQuery(con, sql)
+  withr::defer(dbClearResult(res))
+  expect_gt(n, 0L)
+  gc()
+  gc()
+  expect_equal(n_finalized, n)
+  # Printing the list fails if it holds the marker for an unbound name
+  expect_no_error(format(res@stmt_lst$registered_dfs))
+  expect_equal(dbFetch(res), data.frame(a = 1))
+
+  n <- 0L
+  n_finalized <- 0L
+  rel <- rel_from_sql(con, sql)
+  expect_gt(n, 0L)
+  gc()
+  gc()
+  expect_equal(n_finalized, n)
+  expect_equal(rel_to_altrep(rel)$a, 1)
+})
+
 test_that("The environment scan evaluates an active binding once and keeps its value", {
   con <- local_con(drv = duckdb(environment_scan = TRUE))
 
@@ -254,6 +296,36 @@ test_that("The environment scan evaluates an active binding once and keeps its v
   dbBind(res, list(2))
   expect_equal(dbFetch(res), data.frame(a = 2.5, b = "v"))
   expect_equal(n, 1L)
+})
+
+test_that("A relation keeps the data frame its environment scan found", {
+  con <- local_con(drv = duckdb(environment_scan = TRUE))
+
+  n <- 0L
+  finalized <- FALSE
+  makeActiveBinding(
+    "x",
+    function() {
+      n <<- n + 1L
+      # The marker is finalized once nothing refers to the data frame
+      marker <- new.env()
+      reg.finalizer(marker, function(e) finalized <<- TRUE)
+      structure(data.frame(a = c(1.5, 2.5)), marker = marker)
+    },
+    environment()
+  )
+
+  rel <- rel_from_sql(con, "FROM x")
+  gc()
+  gc()
+  expect_false(finalized)
+  expect_equal(rel_to_altrep(rel)$a, c(1.5, 2.5))
+  expect_equal(n, 1L)
+
+  rm(rel)
+  gc()
+  gc()
+  expect_true(finalized)
 })
 
 test_that("Database tables take precedence", {
