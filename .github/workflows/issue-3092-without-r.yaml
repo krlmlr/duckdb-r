@@ -118,32 +118,24 @@ jobs:
           "./red$EXE" -csv -c "PRAGMA version; PRAGMA platform; SELECT name, value FROM duckdb_settings() WHERE name LIKE '%storage%'"
           (cat $s/write.sql; echo "SELECT column_name, segment_type, compression, start, count FROM pragma_storage_info('t');") | "./red$EXE" -csv; ls -l t.duckdb; rm t.duckdb
           which gdb || sudo apt-get install -y -q gdb > /dev/null
-          objdump -d --no-show-raw-insn -C "$o" | awk '/>:$/ {f=$0} /sete/ {getline n; if (n ~ /or /) print f, "|", $0, "|", n}' | sort | uniq -c | head -30
-          nm -C red | grep 'RoaringInitAnalyze\|RoaringAnalyzeState::' | head
           cat > g.gdb <<'G'
           set pagination off
           set breakpoint pending on
-          break duckdb::roaring::RoaringInitAnalyze
-          commands
-          silent
-          finish
-          end
           break duckdb::roaring::RoaringAnalyzeState::RoaringAnalyzeState
           commands
           silent
           printf "ctor this=%p flag byte=%d\n", $rdi, *(unsigned char*)($rdi+38)
-          x/220xb $rdi
-          bt 4
           cont
           end
-          run -csv < repro/.github/issue-3092/write.sql
-          cont
-          cont
-          cont
-          cont
+          run -csv < $F
           G
-          for t in glibc.malloc.perturb=207 glibc.malloc.perturb=207:glibc.malloc.tcache_count=0; do
-          rm -f t.duckdb; GLIBC_TUNABLES=$t gdb -batch -x g.gdb ./red 2>&1 | grep -v '^\[' | head -90; done
+          s=$PWD/repro/.github/issue-3092
+          for f in $s/write.sql $s/try/*.sql; do for t in "" glibc.malloc.perturb=207:glibc.malloc.tcache_count=0; do
+            echo "=== $(basename $f) [$t]"; rm -f t.duckdb*
+            sed "s|\$F|$f|" g.gdb > g1.gdb
+            GLIBC_TUNABLES=$t gdb -batch -x g1.gdb ./red 2>&1 | grep -a '^ctor\|Error' | sed 's/this=[^ ]*//' | sort | uniq -c | head -20 || true
+            ./red -csv -readonly t.duckdb < $s/read.sql || true
+          done; done
 
       - name: Keep the CLIs
         run: |
