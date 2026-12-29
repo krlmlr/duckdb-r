@@ -243,8 +243,8 @@ public:
 	uint16_t zero_count = 0;
 	//! The amount of runs (of 0's) so far
 	uint16_t run_count = 0;
-	//! Whether the last bit was set or not
-	bool last_bit_set;
+	//! Whether the last bit was set or not (only meaningful once 'count' is non-zero)
+	bool last_bit_set = false;
 	//! The total amount of bits covered (one_count + zero_count)
 	uint16_t count = 0;
 
@@ -294,7 +294,7 @@ public:
 public:
 	//! Buffered append state (we don't want to append every bit separately)
 	uint16_t length = 0;
-	bool last_bit_set;
+	bool last_bit_set = false;
 
 	//! Total amount of values covered by the container
 	uint16_t appended_count = 0;
