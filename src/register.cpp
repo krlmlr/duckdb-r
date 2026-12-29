@@ -169,18 +169,15 @@ unique_ptr<TableRef> duckdb::EnvironmentScanReplacement(ClientContext &context, 
 	}
 #endif
 
-	PROTECT(df);
-	if (!Rf_inherits(df, "data.frame")) {
-		UNPROTECT(1);
-		return nullptr;
-	}
-
-	// Avoid garbage collection of data frame
-	// Through cpp11, so that a failed allocation unwinds the scope that is open
+	// The list keeps the value found alive until the scope ends, whether it is a data frame or not.
+	// Linked through cpp11, since a failed allocation must not long-jump past the engine's frames
+	// (handbook/architecture/glue/threading/README.md); a cpp11::sexp would allocate outside that protection.
 	SEXP node = cpp11::safe[Rf_cons](df, CDR(registered_dfs));
 	SETCDR(registered_dfs, node);
 
-	UNPROTECT(1);
+	if (!Rf_inherits(df, "data.frame")) {
+		return nullptr;
+	}
 
 	// TODO: do utf conversion
 	auto table_function = make_uniq<TableFunctionRef>();

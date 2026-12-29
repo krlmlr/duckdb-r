@@ -213,6 +213,49 @@ test_that("Function hides data frame", {
   expect_equal(dbGetQuery(con, "FROM x"), x)
 })
 
+test_that("The environment scan declines a value that is not a data frame", {
+  con <- local_con(drv = duckdb(environment_scan = TRUE))
+
+  # Nothing but the scan refers to the value of an active binding
+  n <- 0L
+  makeActiveBinding(
+    "x",
+    function() {
+      n <<- n + 1L
+      c(1, 2)
+    },
+    environment()
+  )
+  y <- data.frame(a = 1L)
+
+  expect_error(dbGetQuery(con, "FROM x"), "Table with name x does not exist")
+  expect_equal(n, 1L)
+  # The connection stays usable, and the scan still finds a data frame
+  expect_equal(dbGetQuery(con, "FROM y"), y)
+})
+
+test_that("The environment scan evaluates an active binding once and keeps its value", {
+  con <- local_con(drv = duckdb(environment_scan = TRUE))
+
+  n <- 0L
+  makeActiveBinding(
+    "x",
+    function() {
+      n <<- n + 1L
+      data.frame(a = c(1.5, 2.5), b = c("u", "v"))
+    },
+    environment()
+  )
+
+  res <- dbSendQuery(con, "FROM x WHERE a > ?")
+  withr::defer(dbClearResult(res))
+  expect_equal(n, 1L)
+  gc()
+  dbBind(res, list(2))
+  expect_equal(dbFetch(res), data.frame(a = 2.5, b = "v"))
+  expect_equal(n, 1L)
+})
+
 test_that("Database tables take precedence", {
   con <- local_con(drv = duckdb(environment_scan = TRUE))
 
