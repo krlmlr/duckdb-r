@@ -37,6 +37,7 @@ test_that("the version is that of the loaded rlang", {
 test_that("loading beside an rlang older than the minimum takes the base path", {
   skip_on_cran()
   skip_if_not_installed("callr")
+  skip_if_not_installed("pkgload")
   pkg <- get_package_name()
   # The subprocess loads the installed package, which under `load_all()` is not the code under test.
   skip_if(pkgload::is_dev_package(pkg), "needs the installed package")
