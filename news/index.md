@@ -2,13 +2,24 @@
 
 ## duckdb (development version)
 
-Commits since v2.0.99.9000:
-<https://github.com/duckdb/duckdb-r/compare/v2.0.99.9000...main>.
+Commits since v2.0.99.9001:
+<https://github.com/duckdb/duckdb-r/compare/v2.0.99.9001...main>.
+
+## duckdb 2.0.99.9001 (2026-12-29)
+
+### Compatibility
+
+- Fix compiler warnings that GCC 10, 13 and 14 raise in the engine
+  sources.
+
+### Bug fixes
+
+- A `DECIMAL` wider than 38 digits reads as `numeric`, rounded to the
+  nearest double, instead of failing with “Unimplemented internal type
+  for DECIMAL” ([@h4nsmuller](https://github.com/h4nsmuller),
+  [\#3085](https://github.com/duckdb/duckdb-r/issues/3085)).
 
 ## duckdb 2.0.99.9000 (2026-11-21)
-
-*Drafted with AI from the vendored upstream commits and the R-side
-changes, not reviewed by a maintainer.*
 
 ### Features
 
@@ -19,15 +30,17 @@ changes, not reviewed by a maintainer.*
 
 - `GEOGRAPHY` columns read as WKB, as `GEOMETRY` columns do; with
   `geometry = "wk"` they read as `wk_wkb` vectors marked geodesic
-  (duckdb/duckdb#28092).
+  ([duckdb/duckdb#28092](https://github.com/duckdb/duckdb/issues/28092)).
 
 ### Bug fixes
 
 - Query results that hold constant or dictionary vectors convert to R
-  correctly (duckdb/duckdb#27380).
+  correctly
+  ([duckdb/duckdb#27380](https://github.com/duckdb/duckdb/issues/27380)).
 
 - The progress bar is switched on through DuckDB’s generic settings, and
-  stays off where the system disabled it (duckdb/duckdb#28571).
+  stays off where the system disabled it
+  ([duckdb/duckdb#28571](https://github.com/duckdb/duckdb/issues/28571)).
 
 ## duckdb 2.0.1 (2026-11-21)
 
@@ -1219,7 +1232,7 @@ changes, not reviewed by a maintainer.*
   ([\#522](https://github.com/duckdb/duckdb-r/issues/522)).
 
 - Improve error message for parsing erros during statement extraction
-  (tidyverse/duckplyr#219,
+  ([tidyverse/duckplyr#219](https://github.com/tidyverse/duckplyr/issues/219),
   [\#521](https://github.com/duckdb/duckdb-r/issues/521)).
 
 ### Bug fixes
@@ -1356,7 +1369,8 @@ changes, not reviewed by a maintainer.*
   ([@lschneiderbauer](https://github.com/lschneiderbauer),
   [\#110](https://github.com/duckdb/duckdb-r/issues/110),
   [\#122](https://github.com/duckdb/duckdb-r/issues/122)).
-- Include rfuns extension (hannes/duckdb-rfuns#78,
+- Include rfuns extension
+  ([hannes/duckdb-rfuns#78](https://github.com/hannes/duckdb-rfuns/issues/78),
   [\#144](https://github.com/duckdb/duckdb-r/issues/144)).
 - Map `NA` to `SQLNULL`
   ([\#143](https://github.com/duckdb/duckdb-r/issues/143)).
@@ -1519,9 +1533,11 @@ changes, not reviewed by a maintainer.*
   ([@krlmlr](https://github.com/krlmlr)).
 
 - Add ADBC integration with the adbcdrivermanager package
-  (duckdb/duckdb#8172, [@paleolimbot](https://github.com/paleolimbot)).
+  ([duckdb/duckdb#8172](https://github.com/duckdb/duckdb/issues/8172),
+  [@paleolimbot](https://github.com/paleolimbot)).
 
-- Full support of lists and structs in R (duckdb/duckdb#8503,
+- Full support of lists and structs in R
+  ([duckdb/duckdb#8503](https://github.com/duckdb/duckdb/issues/8503),
   [@krlmlr](https://github.com/krlmlr)).
 
 ## duckdb 0.8.1-3 (2023-09-01)

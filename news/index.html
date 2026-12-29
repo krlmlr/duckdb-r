@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">duckdb</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.0.99.9000</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.0.99.9001</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -39,20 +39,30 @@
 
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="development version" id="duckdb-development-version">duckdb (development version)<a class="anchor" aria-label="anchor" href="#duckdb-development-version"></a></h2>
-<p>Commits since v2.0.99.9000: <a href="https://github.com/duckdb/duckdb-r/compare/v2.0.99.9000...main" class="external-link uri">https://github.com/duckdb/duckdb-r/compare/v2.0.99.9000...main</a>.</p>
+<p>Commits since v2.0.99.9001: <a href="https://github.com/duckdb/duckdb-r/compare/v2.0.99.9001...main" class="external-link uri">https://github.com/duckdb/duckdb-r/compare/v2.0.99.9001...main</a>.</p>
+</div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="2.0.99.9001" id="duckdb-20999001-2026-12-29">duckdb 2.0.99.9001 (2026-12-29)<a class="anchor" aria-label="anchor" href="#duckdb-20999001-2026-12-29"></a></h2>
+<div class="section level3">
+<h3 id="compatibility-2-0-99-9001">Compatibility<a class="anchor" aria-label="anchor" href="#compatibility-2-0-99-9001"></a></h3>
+<ul><li>Fix compiler warnings that GCC 10, 13 and 14 raise in the engine sources.</li>
+</ul></div>
+<div class="section level3">
+<h3 id="bug-fixes-2-0-99-9001">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-2-0-99-9001"></a></h3>
+<ul><li>A <code>DECIMAL</code> wider than 38 digits reads as <code>numeric</code>, rounded to the nearest double, instead of failing with “Unimplemented internal type for DECIMAL” (<a href="https://github.com/h4nsmuller" class="external-link">@h4nsmuller</a>, <a href="https://github.com/duckdb/duckdb-r/issues/3085" class="external-link">#3085</a>).</li>
+</ul></div>
 </div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="2.0.99.9000" id="duckdb-20999000-2026-11-21">duckdb 2.0.99.9000 (2026-11-21)<a class="anchor" aria-label="anchor" href="#duckdb-20999000-2026-11-21"></a></h2>
-<p><em>Drafted with AI from the vendored upstream commits and the R-side changes, not reviewed by a maintainer.</em></p>
 <div class="section level3">
 <h3 id="features-2-0-99-9000">Features<a class="anchor" aria-label="anchor" href="#features-2-0-99-9000"></a></h3>
 <ul><li><p>Update to DuckDB v2.1.0-alpha56621, upstream <code>main</code> from v2.0.0 on, see <a href="https://github.com/duckdb/duckdb/compare/v2.0.0...bc04be044b0d84075aa6d63fc11d5dfaa6e9aaa8" class="external-link uri">https://github.com/duckdb/duckdb/compare/v2.0.0...bc04be044b0d84075aa6d63fc11d5dfaa6e9aaa8</a> for details.</p></li>
-<li><p><code>GEOGRAPHY</code> columns read as WKB, as <code>GEOMETRY</code> columns do; with <code>geometry = "wk"</code> they read as <code>wk_wkb</code> vectors marked geodesic (duckdb/duckdb#28092).</p></li>
+<li><p><code>GEOGRAPHY</code> columns read as WKB, as <code>GEOMETRY</code> columns do; with <code>geometry = "wk"</code> they read as <code>wk_wkb</code> vectors marked geodesic (<a href="https://github.com/duckdb/duckdb/issues/28092" class="external-link">duckdb/duckdb#28092</a>).</p></li>
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-2-0-99-9000">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-2-0-99-9000"></a></h3>
-<ul><li><p>Query results that hold constant or dictionary vectors convert to R correctly (duckdb/duckdb#27380).</p></li>
-<li><p>The progress bar is switched on through DuckDB’s generic settings, and stays off where the system disabled it (duckdb/duckdb#28571).</p></li>
+<ul><li><p>Query results that hold constant or dictionary vectors convert to R correctly (<a href="https://github.com/duckdb/duckdb/issues/27380" class="external-link">duckdb/duckdb#27380</a>).</p></li>
+<li><p>The progress bar is switched on through DuckDB’s generic settings, and stays off where the system disabled it (<a href="https://github.com/duckdb/duckdb/issues/28571" class="external-link">duckdb/duckdb#28571</a>).</p></li>
 </ul></div>
 </div>
     <div class="section level2">
@@ -622,7 +632,7 @@
 <ul><li><p>Long-running queries can now be canceled immediately with Ctrl + C (terminal) or Escape (RStudio IDE and Workbench) (<a href="https://github.com/duckdb/duckdb-r/issues/514" class="external-link">#514</a>, <a href="https://github.com/duckdb/duckdb-r/issues/515" class="external-link">#515</a>).</p></li>
 <li><p>Add <code>col.types</code> argument to <code><a href="../reference/duckdb_read_csv.html">duckdb_read_csv()</a></code> (<a href="https://github.com/duckdb/duckdb-r/issues/445" class="external-link">#445</a>, <a href="https://github.com/eli-daniels" class="external-link">@eli-daniels</a>).</p></li>
 <li><p>Rethrow errors with rlang if installed (<a href="https://github.com/duckdb/duckdb-r/issues/522" class="external-link">#522</a>).</p></li>
-<li><p>Improve error message for parsing erros during statement extraction (tidyverse/duckplyr#219, <a href="https://github.com/duckdb/duckdb-r/issues/521" class="external-link">#521</a>).</p></li>
+<li><p>Improve error message for parsing erros during statement extraction (<a href="https://github.com/tidyverse/duckplyr/issues/219" class="external-link">tidyverse/duckplyr#219</a>, <a href="https://github.com/duckdb/duckdb-r/issues/521" class="external-link">#521</a>).</p></li>
 </ul></div>
 <div class="section level3">
 <h3 id="bug-fixes-1-1-2">Bug fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-1-1-2"></a></h3>
@@ -706,7 +716,7 @@
 <li>The <code>"difftime"</code> class is now mapped to the <code>INTERVAL</code> data type (<a href="https://github.com/duckdb/duckdb-r/issues/151" class="external-link">#151</a>).</li>
 <li>Use latest tests from DBItest (<a href="https://github.com/duckdb/duckdb-r/issues/148" class="external-link">#148</a>).</li>
 <li>Implement <code><a href="https://dplyr.tidyverse.org/reference/n_distinct.html" class="external-link">n_distinct()</a></code> for multiple arguments using duckdb structs (<a href="https://github.com/lschneiderbauer" class="external-link">@lschneiderbauer</a>, <a href="https://github.com/duckdb/duckdb-r/issues/110" class="external-link">#110</a>, <a href="https://github.com/duckdb/duckdb-r/issues/122" class="external-link">#122</a>).</li>
-<li>Include rfuns extension (hannes/duckdb-rfuns#78, <a href="https://github.com/duckdb/duckdb-r/issues/144" class="external-link">#144</a>).</li>
+<li>Include rfuns extension (<a href="https://github.com/hannes/duckdb-rfuns/issues/78" class="external-link">hannes/duckdb-rfuns#78</a>, <a href="https://github.com/duckdb/duckdb-r/issues/144" class="external-link">#144</a>).</li>
 <li>Map <code>NA</code> to <code>SQLNULL</code> (<a href="https://github.com/duckdb/duckdb-r/issues/143" class="external-link">#143</a>).</li>
 </ul></div>
 <div class="section level3">
@@ -790,8 +800,8 @@
 <ul><li><p>See blog post at <a href="https://duckdb.org/2023/09/26/announcing-duckdb-090.html" class="external-link uri">https://duckdb.org/2023/09/26/announcing-duckdb-090.html</a>.</p></li>
 <li><p>See release notes at <a href="https://github.com/duckdb/duckdb/releases/tag/v0.9.1" class="external-link uri">https://github.com/duckdb/duckdb/releases/tag/v0.9.1</a>.</p></li>
 <li><p>Move sources to <a href="https://github.com/duckdb/duckdb-r" class="external-link uri">https://github.com/duckdb/duckdb-r</a> (<a href="https://github.com/krlmlr" class="external-link">@krlmlr</a>).</p></li>
-<li><p>Add ADBC integration with the adbcdrivermanager package (duckdb/duckdb#8172, <a href="https://github.com/paleolimbot" class="external-link">@paleolimbot</a>).</p></li>
-<li><p>Full support of lists and structs in R (duckdb/duckdb#8503, <a href="https://github.com/krlmlr" class="external-link">@krlmlr</a>).</p></li>
+<li><p>Add ADBC integration with the adbcdrivermanager package (<a href="https://github.com/duckdb/duckdb/issues/8172" class="external-link">duckdb/duckdb#8172</a>, <a href="https://github.com/paleolimbot" class="external-link">@paleolimbot</a>).</p></li>
+<li><p>Full support of lists and structs in R (<a href="https://github.com/duckdb/duckdb/issues/8503" class="external-link">duckdb/duckdb#8503</a>, <a href="https://github.com/krlmlr" class="external-link">@krlmlr</a>).</p></li>
 </ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.8.1-3" id="duckdb-081-3-2023-09-01">duckdb 0.8.1-3 (2023-09-01)<a class="anchor" aria-label="anchor" href="#duckdb-081-3-2023-09-01"></a></h2>
