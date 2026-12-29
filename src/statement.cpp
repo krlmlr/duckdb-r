@@ -62,6 +62,7 @@ void RCallbackScope::Park(duckdb::unique_ptr<ParkedBase> object) {
 void RCallbackScope::Drain() {
 	// A query that R's thread executes holds the lock as well, and runs R code that no scope marks:
 	// a function of an extension, an Arrow stream backed by an R function.
+	// The interrupt handler's slot is taken for at least as long as such a query executes.
 	// A connection finalized or disconnected there drains at a later entry point (#3086).
 	if (Active() || ScopedInterruptHandler::IsActive()) {
 		return;
@@ -89,6 +90,10 @@ RStatement::~RStatement() {
 
 // A query result not run to its end ends its query on destruction, which takes the client context lock.
 // Parked in this order, the stream and the result go before the context they read.
+// Only a callback parks them, not a query that R's thread executes, unlike Drain():
+// every entry point that takes the interrupt handler calls EndOpenResults() first,
+// and a result ended there has let go of its context and takes no lock.
+// RArrowArrayStreamWrapper::Release() and rapi_release_arrow_result() rely on the same.
 RQueryResult::~RQueryResult() {
 	Untrack();
 	if (RCallbackScope::Active()) {
