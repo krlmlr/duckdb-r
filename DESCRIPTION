@@ -59,7 +59,7 @@ Suggests:
     hms,
     nanoarrow,
     pkgload,
-    rlang,
+    rlang (>= 1.0.3),
     sf,
     testthat (>= 3.0.0),
     tibble,
