@@ -250,7 +250,7 @@ class SparseArray {
   void MaybeInitializeMemory(int min, int max) {
 #if __has_feature(memory_sanitizer)
     __msan_unpoison(sparse_.data() + min, (max - min) * sizeof sparse_[0]);
-#elif defined(RE2_ON_VALGRIND)
+#else
     for (int i = min; i < max; i++) {
       sparse_[i] = 0xababababU;
     }

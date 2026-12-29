@@ -172,6 +172,12 @@ This file is what names the contents, so nothing here is an orphan.
   how far the total coverage Codecov reports moves between runs on identical package code, and which files' lines differ.
   Supports [`operations/ci/matrix/`](/handbook/operations/ci/matrix/README.md).
 
+* [`2026-12-29-re2-sparse-arrays/`](2026-12-29-re2-sparse-arrays/):
+  which builds of DuckDB let valgrind report RE2's sparse arrays, without R:
+  upstream's client on three engines, the vendored engine under a C++ program, and RE2 alone,
+  with `patch/0137`, with `RE2_ON_VALGRIND`, and with neither.
+  Supports [`architecture/engine/`](/handbook/architecture/engine/README.md).
+
 Adding one: create the directory, name it for the date and the topic,
 open its `README.md` with what and when and on what,
 and link it from the leaf that relies on it.

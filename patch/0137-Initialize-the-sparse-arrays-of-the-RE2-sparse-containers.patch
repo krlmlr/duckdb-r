@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Kirill =?UTF-8?q?M=C3=BCller?= <kirill@cynkra.com>
+Date: Tue, 29 Dec 2026 12:00:00 +0100
+Subject: [PATCH] Initialize the sparse arrays of the RE2 sparse containers
+
+SparseArray and SparseSet read an entry of their sparse array before
+anything was written to it, and reject the value when the dense array
+does not point back. That is correct by design, and valgrind's memcheck
+reports every such read as "Use of uninitialised value" or "Conditional
+jump or move depends on uninitialised value(s)", in Prog::Flatten(),
+Prog::MarkSuccessors(), Prog::IsOnePass(), DFA::AddToQueue() and their
+callees, for every regular expression a query compiles or runs.
+
+MaybeInitializeMemory() fills the sparse array only when RE2_ON_VALGRIND
+is defined, which is a decision of the build system. A build that
+compiles the source list with its own flags, as the R package does, has
+no such define, so every package that tests with it under valgrind sees
+the reports.
+
+Fill the array whenever the build is not one for MemorySanitizer. That
+build keeps its own branch, which unpoisons the array and does not fill
+it. The cost is one linear pass over the newly allocated part of the
+array each time a container is created or grown: when a regular
+expression is compiled, and also per NFA search (NFA::NFA() resizes two
+containers) and per DFA (DFA::DFA() allocates two).
+
+To go to duckdb/duckdb, and carried here until a release carries it.
+---
+diff --git a/src/duckdb/third_party/re2/re2/sparse_array.h b/src/duckdb/third_party/re2/re2/sparse_array.h
+index 5ff5bb21e8..adebf85a31 100644
+--- a/src/duckdb/third_party/re2/re2/sparse_array.h
++++ b/src/duckdb/third_party/re2/re2/sparse_array.h
+@@ -250,7 +250,7 @@ class SparseArray {
+   void MaybeInitializeMemory(int min, int max) {
+ #if __has_feature(memory_sanitizer)
+     __msan_unpoison(sparse_.data() + min, (max - min) * sizeof sparse_[0]);
+-#elif defined(RE2_ON_VALGRIND)
++#else
+     for (int i = min; i < max; i++) {
+       sparse_[i] = 0xababababU;
+     }
+diff --git a/src/duckdb/third_party/re2/re2/sparse_set.h b/src/duckdb/third_party/re2/re2/sparse_set.h
+index 320b320d00..cdd7f0fb9a 100644
+--- a/src/duckdb/third_party/re2/re2/sparse_set.h
++++ b/src/duckdb/third_party/re2/re2/sparse_set.h
+@@ -175,7 +175,7 @@ class SparseSetT {
+   void MaybeInitializeMemory(int min, int max) {
+ #if __has_feature(memory_sanitizer)
+     __msan_unpoison(sparse_.data() + min, (max - min) * sizeof sparse_[0]);
+-#elif defined(RE2_ON_VALGRIND)
++#else
+     for (int i = min; i < max; i++) {
+       sparse_[i] = 0xababababU;
+     }
