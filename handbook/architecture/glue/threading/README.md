@@ -62,6 +62,24 @@ A task's bind still calls R's C API, though.
 It takes each payload with `DATAPTR()` or `DATAPTR_RO()`, which for an ALTREP vector dispatch its class's `Dataptr` method
 and clear and restore R's global flag for its collector around the call.
 
+**The environment scan looks a name up on R's thread only.**
+With `duckdb(environment_scan = TRUE)`, an unknown table name is looked up in the caller's environment
+(`EnvironmentScanReplacement()` in [`src/register.cpp`](/src/register.cpp)), which can force a promise, arbitrary R code.
+The lookup is open while a statement is prepared and while the engine call that executes it runs,
+since the engine binds a view again when a prepared statement that reads one runs
+([#3089](https://github.com/duckdb/duckdb-r/issues/3089)).
+On any other thread the scan declines before it reads an R object, and the name is then an unknown table.
+[`tests/testthat/test-scan.R`](/tests/testthat/test-scan.R) pins that with a query on a thread of its own,
+issued while a query on R's thread holds the lookup open.
+A task that binds such a view during execution fails that way when a thread of the engine's pool takes it,
+"Table with name x does not exist", and `SET threads = 1` is the way through for a materialized result, which the same file pins.
+A streamed Arrow result has none: its tasks run while the stream is read, when the lookup is closed, so the bind fails on R's thread too.
+The one state in which a lookup stays open outside a call is
+[`objects/`](/handbook/architecture/glue/objects/README.md)'s, with the state that holds it.
+What is open is kept per database, not per connection.
+A bind on another connection of the same database that R's thread runs meanwhile,
+a relation materialized inside a promise the scan forces for instance, resolves names in the first query's environment.
+
 **The other paths into R, and what keeps each of them safe.**
 The Arrow scan calls R to produce its stream,
 and that call is moved onto the scheduling thread by

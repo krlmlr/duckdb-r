@@ -119,6 +119,9 @@ see the \sQuote{Database instances and driver reuse} section.}
 
 \item{environment_scan}{Set to \code{TRUE} to treat data frames from the calling environment as tables.
 If a database table with the same name exists, it takes precedence.
+The calling environment is that of the call that sends the query, such as \code{\link[DBI:dbSendQuery]{DBI::dbSendQuery()}} or \code{\link[DBI:dbGetQuery]{DBI::dbGetQuery()}}.
+A result keeps that environment alive until it is cleared with \code{\link[DBI:dbClearResult]{DBI::dbClearResult()}},
+and \code{\link[DBI:dbBind]{DBI::dbBind()}} looks data frames up there, not in the environment it is called from.
 The default of this setting may change in a future version.}
 
 \item{drv}{Object returned by \code{duckdb()}}

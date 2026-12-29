@@ -20,7 +20,6 @@
 #include "duckdb/parser/expression/function_expression.hpp"
 #include "duckdb/parser/expression/operator_expression.hpp"
 #include "duckdb/parser/expression/window_expression.hpp"
-#include "httplib.hpp"
 #include "rapi.hpp"
 #include "reltoaltrep.hpp"
 #include "signal.hpp"
@@ -705,22 +704,13 @@ bool constant_expression_is_not_null(duckdb::expr_extptr_t expr) {
 	// to wrap the query in a CTE that bakes in the data frame pointer, so
 	// subsequent binds (e.g. during materialization) do not need to look up
 	// the data frame from the environment again.
-	// Restored rather than reset, as in rapi_prepare(): a calling handler reaches here
-	// while a failing rapi_prepare() on this database is still on the stack.
-	auto old_env = con->db->env;
-	auto old_env_convert_opts = con->db->env_convert_opts;
-	auto old_registered_dfs = con->db->registered_dfs;
-	con->db->env = (SEXP)env;
-	con->db->env_convert_opts = &con->convert_opts;
-	con->db->registered_dfs = Rf_cons(R_NilValue, R_NilValue);
-	duckdb_httplib::detail::scope_exit reset_db_env([&]() {
-		con->db->env = old_env;
-		con->db->env_convert_opts = old_env_convert_opts;
-		con->db->registered_dfs = old_registered_dfs;
-	});
+	// That holds for a data frame the query names itself. One behind a view
+	// is looked up again whenever the view is bound, and no scope is active
+	// when the relation is materialized: such a relation fails there.
+	EnvironmentScanScope environment_scope(con->db->environment_scan, env, con->convert_opts);
 
 	auto rel = con->conn->RelationFromQuery(sql);
-	cpp11::writable::list prot = {con->db->registered_dfs};
+	cpp11::writable::list prot = {environment_scope.RegisteredDataFrames()};
 	return make_external_prot<RelationWrapper>("duckdb_relation", prot, std::move(rel), con->convert_opts);
 }
 

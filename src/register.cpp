@@ -22,6 +22,9 @@
 #include "signal.hpp"
 #include "typesr.hpp"
 
+#include <mutex>
+#include <vector>
+
 // Handbook: handbook/usage/memory/writing/README.md
 
 // Avoid clash with TRUE and FALSE macros in older rtools
@@ -94,26 +97,62 @@ using namespace duckdb;
 	}
 }
 
+// The lists of states destroyed off R's thread, where R must not be called:
+// the next state, built on R's thread, releases them.
+// A state goes with its database instance, which a stream read on another thread can be the last to hold.
+// Accepted: such a list, and the environment it may still hold, stays preserved
+// until the next database with an environment scan is created, or for the session if none is.
+static std::mutex orphaned_scan_slots_lock;
+static std::vector<SEXP> orphaned_scan_slots;
+
+duckdb::EnvironmentScanState::EnvironmentScanState() {
+	std::vector<SEXP> slots;
+	{
+		std::lock_guard<std::mutex> guard(orphaned_scan_slots_lock);
+		slots.swap(orphaned_scan_slots);
+	}
+	for (auto orphan : slots) {
+		R_ReleaseObject(orphan);
+	}
+	cpp11::sexp new_slot = cpp11::safe[Rf_allocVector](VECSXP, 2);
+	cpp11::safe[R_PreserveObject](new_slot);
+	slot = new_slot;
+}
+
+duckdb::EnvironmentScanState::~EnvironmentScanState() {
+	if (OnRThread()) {
+		R_ReleaseObject(slot);
+		return;
+	}
+	std::lock_guard<std::mutex> guard(orphaned_scan_slots_lock);
+	orphaned_scan_slots.push_back(slot);
+}
+
 unique_ptr<TableRef> duckdb::EnvironmentScanReplacement(ClientContext &context, ReplacementScanInput &input,
                                                         optional_ptr<ReplacementScanData> data_p) {
-	auto &data = (ReplacementDataDBWrapper &)*data_p;
-	auto db_wrapper = data.wrapper;
-
+	// A task can bind a view too, but only R's thread may look up bindings or force promises.
+	if (!OnRThread()) {
+		return nullptr;
+	}
+	auto &data = static_cast<ReplacementDataEnvironmentScan &>(*data_p);
+	auto &state = *data.state;
+	// No scope is active: nothing set an environment
+	if (TYPEOF(state.Environment()) != ENVSXP) {
+		return nullptr;
+	}
 	// The conversion options of the connection running the query,
-	// read before this scan runs R code, which could reset them.
-	auto convert_opts = db_wrapper->env_convert_opts;
-	const bool experimental = convert_opts && convert_opts->experimental == ConvertOpts::ExperimentalFeatures::ENABLED;
-	const bool map_list_of = convert_opts && convert_opts->map == ConvertOpts::MapShape::LIST_OF;
+	// read before this scan runs R code, which could start another scope.
+	const bool experimental = state.experimental;
+	const bool map_list_of = state.map_list_of;
+	// Looking a name up can start another scope too, and the frame found goes with this one
+	SEXP registered_dfs = state.RegisteredDataFrames();
 
 	// The binder holds the client context lock across this, and looking the name
 	// up forces a promise -- arbitrary R code, and with it a garbage collection.
 	RCallbackScope callback_scope;
 
 	auto table_name_symbol = cpp11::safe[Rf_install](input.table_name.c_str());
-	SEXP rho = db_wrapper->env;
-	if (TYPEOF(rho) != ENVSXP) {
-		return nullptr;
-	}
+	SEXP rho = state.Environment();
 
 	SEXP df = R_NilValue;
 
@@ -132,17 +171,22 @@ unique_ptr<TableRef> duckdb::EnvironmentScanReplacement(ClientContext &context, 
 	}
 #endif
 
-	PROTECT(df);
+	// A value that is not a data frame is declined and kept nowhere, and an unbound name never enters the R list.
+	// Rf_inherits() only reads the class attribute, which allocates nothing for an ordinary character vector.
+	// Accepted: a class attribute that is an ALTREP vector may allocate when read,
+	// while a value that no binding holds, as an active binding returns it, is not yet protected.
 	if (!Rf_inherits(df, "data.frame")) {
-		UNPROTECT(1);
 		return nullptr;
 	}
 
-	// Avoid garbage collection of data frame
-	SEXP node = Rf_cons(df, CDR(db_wrapper->registered_dfs));
-	SETCDR(db_wrapper->registered_dfs, node);
-
-	UNPROTECT(1);
+	// The scan reads the frame through its address, so the list of the open scope keeps it alive from here on:
+	// rapi_prepare() hands that list to the statement and rapi_rel_from_sql() to the relation.
+	// The value needs no protection before that, since nothing else allocates between the lookup and Rf_cons(),
+	// which protects its arguments while it allocates.
+	// Linked through cpp11, since a failed allocation must not long-jump past the engine's frames
+	// (handbook/architecture/glue/threading/README.md); a cpp11::sexp would allocate outside that protection.
+	SEXP node = cpp11::safe[Rf_cons](df, CDR(registered_dfs));
+	SETCDR(registered_dfs, node);
 
 	// TODO: do utf conversion
 	auto table_function = make_uniq<TableFunctionRef>();
@@ -531,7 +575,10 @@ unique_ptr<TableRef> duckdb::ArrowScanReplacement(ClientContext &context, Replac
                                                   optional_ptr<ReplacementScanData> data_p) {
 	auto table_name = input.table_name;
 	ReplacementDataDBWrapper &data = static_cast<ReplacementDataDBWrapper &>(*data_p);
-	auto db_wrapper = data.wrapper;
+	auto db_wrapper = data.wrapper.lock();
+	if (!db_wrapper) {
+		return nullptr;
+	}
 	lock_guard<mutex> arrow_scans_lock(db_wrapper->lock);
 	const auto &arrow_scans = db_wrapper->arrow_scans;
 	for (auto e = arrow_scans.find(table_name); e != arrow_scans.end(); ++e) {

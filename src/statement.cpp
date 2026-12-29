@@ -2,7 +2,6 @@
 #include "duckdb/parser/parser.hpp"
 #include "duckdb/parser/statement/relation_statement.hpp"
 #include "duckdb/planner/statement_preprocessor.hpp"
-#include "httplib.hpp"
 #include "rapi.hpp"
 
 #include <atomic>
@@ -120,6 +119,7 @@ void RQueryResult::EndForAnotherStatement() {
 			stmt_ptr->stmt.reset();
 		}
 		delete stmt_ptr;
+		R_SetExternalPtrProtected(stmt, R_NilValue);
 	}
 }
 
@@ -131,12 +131,13 @@ static void CheckStatement(const duckdb::stmt_eptr_t &stmt, const char *context)
 }
 
 static cpp11::list construct_retlist(duckdb::unique_ptr<PreparedStatement> stmt, const string &query, idx_t n_param,
-                                     SEXP registered_dfs = R_NilValue) {
+                                     const ConnWrapper &conn, const EnvironmentScanScope &environment_scope) {
 	cpp11::writable::list retlist;
 	retlist.reserve(8);
 	retlist.push_back({"str"_nm = query});
 
-	auto stmtholder = make_uniq<RStatement>(std::move(stmt));
+	SEXP env = environment_scope.Environment();
+	auto stmtholder = make_uniq<RStatement>(std::move(stmt), conn.db->environment_scan, env, conn.convert_opts);
 
 	retlist.push_back({"type"_nm = StatementTypeToString(stmtholder->stmt->GetStatementType())});
 	retlist.push_back({"names"_nm = cpp11::as_sexp(IdentifiersToStrings(stmtholder->stmt->GetNames()))});
@@ -153,8 +154,8 @@ static cpp11::list construct_retlist(duckdb::unique_ptr<PreparedStatement> stmt,
 	retlist.push_back({"n_param"_nm = n_param});
 	retlist.push_back(
 	    {"return_type"_nm = StatementReturnTypeToString(stmtholder->stmt->GetStatementProperties().return_type)});
-	retlist.push_back({"registered_dfs"_nm = registered_dfs});
-	retlist.push_back({"ref"_nm = stmt_eptr_t(stmtholder.release())});
+	retlist.push_back({"registered_dfs"_nm = environment_scope.RegisteredDataFrames()});
+	retlist.push_back({"ref"_nm = stmt_eptr_t(stmtholder.release(), true, true, env)});
 
 	return retlist;
 }
@@ -172,19 +173,7 @@ static cpp11::list construct_retlist(duckdb::unique_ptr<PreparedStatement> stmt,
 	// if another query is already executing, providing fast failure instead of deadlock.
 	ScopedInterruptHandler signal_handler(conn->conn->context);
 
-	// Restored rather than reset: a call that fails signals its error with this frame still on the stack,
-	// and a calling handler may prepare a statement on a connection of the same database from there.
-	auto old_env = conn->db->env;
-	auto old_env_convert_opts = conn->db->env_convert_opts;
-	auto old_registered_dfs = conn->db->registered_dfs;
-	conn->db->env = (SEXP)env;
-	conn->db->env_convert_opts = &conn->convert_opts;
-	conn->db->registered_dfs = Rf_cons(R_NilValue, R_NilValue);
-	duckdb_httplib::detail::scope_exit reset_db_env([&]() {
-		conn->db->env = old_env;
-		conn->db->env_convert_opts = old_env_convert_opts;
-		conn->db->registered_dfs = old_registered_dfs;
-	});
+	EnvironmentScanScope environment_scope(conn->db->environment_scan, env, conn->convert_opts);
 
 	vector<unique_ptr<SQLStatement>> statements;
 	try {
@@ -289,7 +278,7 @@ static cpp11::list construct_retlist(duckdb::unique_ptr<PreparedStatement> stmt,
 		rapi_error_with_context("rapi_prepare", error);
 	}
 	auto n_param = stmt->GetParameterCount();
-	return construct_retlist(std::move(stmt), query, n_param, conn->db->registered_dfs);
+	return construct_retlist(std::move(stmt), query, n_param, *conn, environment_scope);
 }
 
 static SEXP rapi_execute_impl(RStatement *stmt, const duckdb::ConvertOpts &convert_opts, bool allow_stream_result);
@@ -358,6 +347,8 @@ static SEXP rapi_execute_impl(RStatement *stmt, const duckdb::ConvertOpts &conve
 
 		// Protection error is flagged by rchk
 		cpp11::sexp res = rapi_execute_impl(stmt.get(), convert_opts, allow_stream_result);
+		// Rebinding can force a promise that clears this result.
+		CheckStatement(stmt, "rapi_bind");
 		out.push_back(res);
 	}
 
@@ -459,6 +450,7 @@ static void CheckResultTypeForR(const LogicalType &type, const string &name) {
 }
 
 static SEXP rapi_execute_impl(RStatement *stmt, const duckdb::ConvertOpts &convert_opts, bool allow_stream_result) {
+	auto statement_type = stmt->stmt->GetStatementType();
 	// Only the conversion to R vectors needs the check: an Arrow result carries every type.
 	if (convert_opts.arrow != ConvertOpts::ArrowConversion::ENABLED) {
 		const auto &types = stmt->stmt->GetTypes();
@@ -473,25 +465,33 @@ static SEXP rapi_execute_impl(RStatement *stmt, const duckdb::ConvertOpts &conve
 		EndOpenResults(*context);
 	}
 	ScopedInterruptHandler signal_handler(context);
-
 	// A streamed result is submitted, and runs as it is read. Whether it streams is decided by the statement as
 	// written, because a prepared execution reports the EXECUTE that runs it, as the engine's own ADBC driver does
 	// (ExecuteArrow() in the vendored src/common/adbc/adbc.cpp).
 	duckdb::unique_ptr<QueryResult> generic_result;
 	bool streamed = false;
-	if (allow_stream_result) {
-		generic_result = stmt->stmt->Submit(stmt->parameters);
-		if (!generic_result->HasError()) {
-			// A reader that may stop early: a SELECT that writes is completed rather than streamed, since a stream
-			// abandoned before its end is rolled back, with the transaction it runs in.
-			streamed = StreamsByDefault(stmt->stmt->GetStatementType(), *generic_result,
-			                            /* reads_to_the_end = */ false);
-			if (!streamed) {
-				generic_result->Complete();
+	{
+		// Views and parameterized statements can bind again during Submit/Execute. Use the
+		// original caller's environment and connection options, including for a later dbBind().
+		// A fresh list protects frames only until the bound scans take ownership, so repeated
+		// executions do not retain every previously resolved data frame.
+		// The scope ends with the engine calls: converting the result calls R, which can leave
+		// this frame without unwinding it, and the lookup would then stay open in this environment.
+		EnvironmentScanScope environment_scope(stmt->environment_scan, stmt->env, stmt->env_convert_opts);
+
+		if (allow_stream_result) {
+			generic_result = stmt->stmt->Submit(stmt->parameters);
+			if (!generic_result->HasError()) {
+				// A reader that may stop early: a SELECT that writes is completed rather than streamed, since a
+				// stream abandoned before its end is rolled back, with the transaction it runs in.
+				streamed = StreamsByDefault(statement_type, *generic_result, /* reads_to_the_end = */ false);
+				if (!streamed) {
+					generic_result->Complete();
+				}
 			}
+		} else {
+			generic_result = stmt->stmt->Execute(stmt->parameters);
 		}
-	} else {
-		generic_result = stmt->stmt->Execute(stmt->parameters);
 	}
 
 	signal_handler.HandleInterrupt();
@@ -513,7 +513,7 @@ static SEXP rapi_execute_impl(RStatement *stmt, const duckdb::ConvertOpts &conve
 
 		// A PRAGMA that expanded to nothing has no columns, and returns what any other PRAGMA returns:
 		// no rows of one `Success` column, as before the engine expanded it while running it.
-		if (result->ColumnCount() == 0 && stmt->stmt->GetStatementType() == StatementType::PRAGMA_STATEMENT) {
+		if (result->ColumnCount() == 0 && statement_type == StatementType::PRAGMA_STATEMENT) {
 			vector<LogicalType> types {LogicalType::BOOLEAN};
 			vector<Identifier> names {Identifier("Success")};
 			cpp11::writable::list data_frame = duckdb_r_allocate_df(types, names, 0, convert_opts, "rapi_execute");
