@@ -154,7 +154,7 @@ a buffer whose flavor rename still names the path a port has since moved,
 most plainly — so resolving toward what `-dev` already has
 leaves nothing to commit.
 `--continue` drops that pick and finishes the chunk,
-which is what `--empty=drop` does for the same commit
+which is what the replay does for the same commit
 when it merges cleanly (duckdb/duckdb-r#2734).
 The push triggers one `each-rcc` run for the commits it added,
 and every verdict that run reaches is readable from it
