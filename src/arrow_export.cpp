@@ -114,14 +114,30 @@ void duckdb::EndOpenResults(ClientContext &context) {
 // The transaction that is active on the connection is joined without the context lock, which the caller may hold:
 // it is an explicit one, or that of the query a streaming result or a callback of the engine runs in.
 // Only where there is none does the export take that lock and a transaction of its own, which ends with the call.
+// Known limitation: the join is safe only on the thread that drives the connection.
+// The check reads the transaction without the lock, and nothing keeps a joined transaction from ending during the
+// export, so a consumer that asks for the schema on another thread while a statement runs on the connection races with
+// it (handbook/architecture/glue/threading/README.md). A failed export leaves `out` released, since a consumer does not
+// release what an error handed it.
 static void ExportArrowSchema(ArrowSchema *out, const vector<LogicalType> &types, const vector<string> &names,
                               ClientProperties &client_properties) {
+	out->release = nullptr;
 	auto context = client_properties.client_context;
-	if (!context || context->transaction.HasActiveTransaction()) {
-		ArrowConverter::ToArrowSchema(out, types, names, client_properties);
-		return;
+	try {
+		if (!context || context->transaction.HasActiveTransaction()) {
+			ArrowConverter::ToArrowSchema(out, types, names, client_properties);
+		} else {
+			// Ends its transaction after the export, which can throw with the schema already written.
+			context->RunFunctionInTransaction(
+			    [&]() { ArrowConverter::ToArrowSchema(out, types, names, client_properties); });
+		}
+	} catch (...) {
+		if (out->release) {
+			out->release(out);
+			out->release = nullptr;
+		}
+		throw;
 	}
-	context->RunFunctionInTransaction([&]() { ArrowConverter::ToArrowSchema(out, types, names, client_properties); });
 }
 
 RArrowChunkSource::RArrowChunkSource(duckdb::unique_ptr<QueryResult> result_p, bool invalidated_p)
