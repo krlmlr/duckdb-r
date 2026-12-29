@@ -51,3 +51,4 @@ _files$
 ^CLAUDE\.md$
 ^\.handbook-source$
 ^\.handbook-ignore$
+^codecov\.yml$

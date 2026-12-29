@@ -1,0 +1,9 @@
+# Handbook: handbook/operations/ci/matrix/README.md
+#
+# `threshold` is how far total coverage may drop against the base before `codecov/project` fails.
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 0.1%
