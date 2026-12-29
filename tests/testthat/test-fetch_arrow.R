@@ -239,3 +239,120 @@ test_that("duckdb_fetch_arrow() and duckdb_fetch_record_batch() refuse a cleared
   expect_error(duckdb_fetch_arrow(res), "cleared")
   expect_error(duckdb_fetch_record_batch(res), "cleared")
 })
+
+test_that("a GEOMETRY with a CRS is exported outside a transaction (#3095)", {
+  con <- local_con()
+
+  # `OGC:CRS84` is the coordinate system the engine knows without the spatial extension.
+  # The export looks it up in the catalog for the type's Arrow metadata,
+  # after the transaction of an auto-commit query has ended.
+  with_crs <- "SELECT 'POINT (1 2)'::GEOMETRY('OGC:CRS84') AS geom"
+  without_crs <- "SELECT 'POINT (1 2)'::GEOMETRY AS geom"
+
+  fetch_table <- function(sql) {
+    res <- dbSendQuery(con, sql, arrow = TRUE)
+    withr::defer(dbClearResult(res))
+    duckdb_fetch_arrow(res)
+  }
+  fetch_reader <- function(sql) {
+    res <- dbSendQuery(con, sql, arrow = TRUE)
+    withr::defer(dbClearResult(res))
+    duckdb_fetch_record_batch(res)$read_table()
+  }
+  geom_metadata <- function(table) {
+    table$schema$GetFieldByName("geom")$metadata
+  }
+  expect_crs84 <- function(table) {
+    expect_equal(table$num_rows, 1)
+    metadata <- geom_metadata(table)
+    expect_equal(metadata[["ARROW:extension:name"]], "geoarrow.wkb")
+    expect_match(
+      metadata[["ARROW:extension:metadata"]],
+      '"code":"CRS84"',
+      fixed = TRUE
+    )
+  }
+
+  expect_crs84(fetch_table(with_crs))
+  expect_crs84(fetch_reader(with_crs))
+  expect_equal(
+    geom_metadata(fetch_table(without_crs))[["ARROW:extension:metadata"]],
+    "{}"
+  )
+  expect_equal(
+    geom_metadata(fetch_reader(without_crs))[["ARROW:extension:metadata"]],
+    "{}"
+  )
+
+  # Inside an explicit transaction the export joins it, and leaves it open.
+  dbBegin(con)
+  dbExecute(con, "CREATE TABLE in_transaction (i INTEGER)")
+  expect_crs84(fetch_table(with_crs))
+  expect_crs84(fetch_reader(with_crs))
+  dbRollback(con)
+  expect_false(dbExistsTable(con, "in_transaction"))
+
+  # The export's own transaction ends with it.
+  expect_crs84(fetch_table(with_crs))
+  expect_no_error(dbBegin(con))
+  dbRollback(con)
+})
+
+test_that("a GEOMETRY with a CRS of the spatial extension is exported outside a transaction (#3095)", {
+  skip_if_no_spatial()
+  con <- local_con()
+  dbExecute(con, "INSTALL spatial")
+  dbExecute(con, "LOAD spatial")
+
+  fetch <- function(sql) {
+    res <- dbSendQuery(con, sql, arrow = TRUE)
+    withr::defer(dbClearResult(res))
+    list(
+      table = duckdb_fetch_arrow(res),
+      reader = {
+        res2 <- dbSendQuery(con, sql, arrow = TRUE)
+        withr::defer(dbClearResult(res2))
+        duckdb_fetch_record_batch(res2)$read_table()
+      }
+    )
+  }
+  expect_epsg <- function(table) {
+    expect_equal(table$num_rows, 1)
+    expect_match(
+      table$schema$GetFieldByName("geom")$metadata[[
+        "ARROW:extension:metadata"
+      ]],
+      '"code":4326',
+      fixed = TRUE
+    )
+  }
+
+  with_crs <- "SELECT 'POINT (1 2)'::GEOMETRY('EPSG:4326') AS geom"
+  out <- fetch(with_crs)
+  expect_epsg(out$table)
+  expect_epsg(out$reader)
+
+  out <- fetch("SELECT 'POINT (1 2)'::GEOMETRY AS geom")
+  expect_equal(out$table$num_rows, 1)
+  expect_equal(out$reader$num_rows, 1)
+
+  dbBegin(con)
+  out <- fetch(with_crs)
+  dbCommit(con)
+  expect_epsg(out$table)
+  expect_epsg(out$reader)
+
+  # A column read back from Parquet carries the CRS in its type too.
+  path <- withr::local_tempfile(fileext = ".parquet")
+  dbExecute(
+    con,
+    sprintf(
+      "COPY (%s) TO %s (FORMAT parquet)",
+      with_crs,
+      dbQuoteString(con, path)
+    )
+  )
+  out <- fetch(sprintf("SELECT * FROM %s", dbQuoteString(con, path)))
+  expect_epsg(out$table)
+  expect_epsg(out$reader)
+})

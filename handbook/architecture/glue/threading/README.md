@@ -146,6 +146,15 @@ because a callback cannot know what R will collect inside it;
 [`tests/testthat/test-progress_display.R`](/tests/testthat/test-progress_display.R)
 and [`tests/testthat/test-relational.R`](/tests/testthat/test-relational.R) pin it with an abandoned handle finalized
 from inside the display's callback lookup and from inside the materialize callback.
+The export of a result's Arrow schema enters the context as well:
+`ExportArrowSchema()` ([`src/arrow_export.cpp`](/src/arrow_export.cpp)), behind a stream's `get_schema`,
+`rapi_arrow_schema()` and `rapi_execute_arrow()`, takes that lock through `ClientContext::RunFunctionInTransaction()`
+whenever no transaction is active on the connection.
+A callback underneath a query finds that query's transaction active, so the export joins it there and takes no lock.
+It tells by reading the transaction without the lock, which is safe only on the thread that drives the connection.
+A known limitation follows: a consumer that asks a stream for its schema on another thread, while a statement runs on the connection,
+races with that statement, and a joined transaction can end underneath the catalog lookup of a `GEOMETRY` with a CRS
+([`usage/integrations/`](/handbook/usage/integrations/README.md)).
 Nor may an R error raised in any of them long-jump past the engine's frames,
 whose destructors release that lock and the package's interrupt handler.
 The bind of a data frame scan catches one from an ALTREP column with `R_tryCatchError()`
