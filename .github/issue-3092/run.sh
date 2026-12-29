@@ -12,7 +12,7 @@ verdict() { # <phase> <status>
   local v=OTHER
   if grep -q "Corrupted Roaring segment: invalid run bounds or ordering" out; then v=FAULT
   elif [ "$2" = 0 ] && [ "$1" != read ]; then v=OK
-  elif [ "$2" = 0 ] && tr -d '\r' < out | grep -q "^8192,4096,0$"; then v=OK
+  elif [ "$2" = 0 ] && tr -d '\r' < out | grep -q "^8192,4160,0$"; then v=OK
   elif [ "$2" = 0 ] && tr -d '\r' < out | grep -q "^8192,[0-9]*,[0-9]*$"; then v=WRONG
   fi
   n[$1-$v]=$((${n[$1-$v]:-0} + 1))

@@ -118,7 +118,7 @@ jobs:
 
       - name: "Writing"
         run: |
-          export SUMMARY="$GITHUB_STEP_SUMMARY"
+          export SUMMARY="$PWD/verdicts.txt"
           s=repro/.github/issue-3092
           "./red$EXE" -csv -c "PRAGMA version; PRAGMA platform"
           for b in red green; do
@@ -129,7 +129,7 @@ jobs:
                 bash $s/run.sh "$b, short table name, malloc fills with 0x30" "./$b$EXE" 20 "$PWD/$b-malloc.duckdb"
             fi
           done
-          for f in red-*.duckdb green-*.duckdb; do [ -e "$f" ] || continue; ls -l "$f"; sha256sum "$f"; echo "BASE64 $f"; gzip -9nc "$f" | base64 -w 200; echo END; done
+          for f in red-*.duckdb green-*.duckdb; do [ ! -e "$f" ] || { ls -l "$f"; sha256sum "$f"; }; done
 
       - name: "Reading"
         run: |
@@ -142,7 +142,21 @@ jobs:
             cp affected.duckdb u.duckdb; "./$b$EXE" -csv u.duckdb < $s/update.sql || echo "exit status $?"
             "./$b$EXE" -csv -readonly u.duckdb < $s/read.sql || echo "exit status $?"
           done
-          for b in cli-2.0.0 cli-2.0.1 red green; do echo "WRONG $b"; rm -f w.duckdb*; "./$b$EXE" -csv < $s/wrong.sql || true; done
+          # Three runs claimed, one written: an uncompressed run container.
+          [ "$RUNNER_OS" = Linux ] || exit 0
+          for v in 252 253; do
+            rm -f w.duckdb*
+            GLIBC_TUNABLES=glibc.malloc.perturb=$v:glibc.malloc.tcache_count=0 ./red -csv < $s/uncompressed-write.sql
+            for b in cli-2.0.0 cli-2.0.1 red green tolerant; do
+              echo "UNCOMPRESSED flag byte $((v ^ 255)), read by $b"; "./$b" -csv -readonly w.duckdb < $s/uncompressed-read.sql || true
+            done
+          done
+
+      - name: Verdict
+        run: |
+          cat verdicts.txt >> "$GITHUB_STEP_SUMMARY"
+          grep -qx "VERDICT red, 100 runs: write OK 100; read FAULT 100; update FAULT 100;" verdicts.txt || [ "$RUNNER_OS" = Windows ]
+          grep -qx "VERDICT green, 100 runs: write OK 100; read OK 100; update OK 100;" verdicts.txt
 
       - name: Keep the CLIs
         run: |
