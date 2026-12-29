@@ -184,10 +184,12 @@ static cpp11::list construct_retlist(duckdb::unique_ptr<PreparedStatement> stmt,
 		ErrorData error(ex);
 		error.AddErrorLocation(query);
 		// Pass ErrorData directly to preserve rich error information
+		signal_handler.Disable();
 		rapi_error_with_context("rapi_prepare", error);
 	}
 	if (statements.empty()) {
 		// no statements to execute
+		signal_handler.Disable();
 		rapi_error_with_context("rapi_prepare", "No statements to execute");
 	}
 
@@ -206,6 +208,7 @@ static cpp11::list construct_retlist(duckdb::unique_ptr<PreparedStatement> stmt,
 	if (!conn->db->allow_extensions) {
 		for (auto &statement : statements) {
 			if (statement->type == StatementType::LOAD_STATEMENT) {
+				signal_handler.Disable();
 				rapi_error_with_context("load_extension", "");
 			}
 		}
@@ -226,10 +229,12 @@ static cpp11::list construct_retlist(duckdb::unique_ptr<PreparedStatement> stmt,
 			} catch (std::exception &ex) {
 				ErrorData error(ex);
 				error.AddErrorLocation(query);
+				signal_handler.Disable();
 				rapi_error_with_context("rapi_prepare", error);
 			}
 			for (auto &fragment : expanded.statements) {
 				if (fragment->type == StatementType::LOAD_STATEMENT) {
+					signal_handler.Disable();
 					rapi_error_with_context("load_extension", "");
 				}
 			}
@@ -256,6 +261,7 @@ static cpp11::list construct_retlist(duckdb::unique_ptr<PreparedStatement> stmt,
 				// `GetErrorObject()`, not `GetError()`: the latter is the formatted
 				// message, and rebuilding an `ErrorData` from it would report every
 				// failure as INVALID with no extra info.
+				signal_handler.Disable();
 				rapi_error_with_context("rapi_prepare", res->GetErrorObject());
 			}
 		}

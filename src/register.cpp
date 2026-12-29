@@ -73,6 +73,7 @@ using namespace duckdb;
 
 		static_cast<cpp11::sexp>(conn).attr("_registered_df_" + name) = value;
 	} catch (std::exception &e) {
+		signal_handler.Disable();
 		rapi_error_with_context("rapi_register_df", e);
 	}
 }
@@ -91,6 +92,7 @@ using namespace duckdb;
 	signal_handler.HandleInterrupt();
 
 	if (res->HasError()) {
+		signal_handler.Disable();
 		rapi_error_with_context("rapi_unregister_df", res->GetErrorObject());
 	}
 }

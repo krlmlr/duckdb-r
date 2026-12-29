@@ -153,6 +153,8 @@ struct DBWrapper {
 
 // Only installed while R calls the engine. Restoring the previous scope also permits a
 // callback to bind a relation on another connection to the same database.
+// It also permits a calling handler to prepare a statement on the same database
+// while the call that failed, such as rapi_prepare(), signals its error with its scope still open.
 class EnvironmentScanScope {
 public:
 	EnvironmentScanScope(const std::shared_ptr<EnvironmentScanState> &state_p, SEXP env_p,

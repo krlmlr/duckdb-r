@@ -1,0 +1,54 @@
+#302	1bb9608	claude/chunk-fetch	codecov/patch	success	99.15% of diff hit (target 61.90%)	2026-12-20T18:52:36Z
+#302	1bb9608	claude/chunk-fetch	codecov/project	success	62.23% (+0.33%) compared to 3e510d6	2026-12-20T18:52:35Z
+#295	e35b0fa	main	codecov/patch	success	Coverage not affected when comparing d74e1fc...e35b0fa	2026-12-14T20:23:37Z
+#295	e35b0fa	main	codecov/project	failure	61.69% (-0.03%) compared to d74e1fc	2026-12-14T20:23:36Z
+#294	313b1b4	main	codecov/patch	success	Coverage not affected when comparing d74e1fc...313b1b4	2026-12-14T19:54:31Z
+#294	313b1b4	main	codecov/project	failure	61.68% (-0.04%) compared to d74e1fc	2026-12-14T19:54:30Z
+#291	6401137	main	codecov/patch	success	Coverage not affected when comparing 7ba80bc...6401137	2026-12-10T17:25:58Z
+#291	6401137	main	codecov/project	failure	61.66% (-0.05%) compared to 7ba80bc	2026-12-10T17:25:58Z
+#290	9ae513a	main	codecov/patch	success	Coverage not affected when comparing 7ba80bc...9ae513a	2026-12-10T17:17:18Z
+#290	9ae513a	main	codecov/project	failure	61.68% (-0.03%) compared to 7ba80bc	2026-12-10T17:17:17Z
+#288	9f526c5	main	codecov/patch	success	Coverage not affected when comparing 7ba80bc...9f526c5	2026-12-10T17:26:37Z
+#288	9f526c5	main	codecov/project	failure	61.65% (-0.06%) compared to 7ba80bc	2026-12-10T17:26:37Z
+#277	861fccf	main	codecov/patch	success	Coverage not affected when comparing a1a93d5...861fccf	2026-11-27T22:15:34Z
+#277	861fccf	main	codecov/project	failure	61.67% (-0.06%) compared to a1a93d5	2026-11-27T22:15:33Z
+#276	861fccf	upstream-main	codecov/patch	success	Coverage not affected when comparing a1a93d5...861fccf	2026-11-27T22:15:34Z
+#276	861fccf	upstream-main	codecov/project	failure	61.67% (-0.06%) compared to a1a93d5	2026-11-27T22:15:33Z
+#263	68b06b1	main	codecov/patch	success	Coverage not affected when comparing 32be266...68b06b1	2026-11-27T21:28:56Z
+#263	68b06b1	main	codecov/project	success	61.70% (+0.03%) compared to 32be266	2026-11-27T21:28:56Z
+#258	5b031ad	claude/session-timezone	codecov/patch	success	100.00% of diff hit (target 62.29%)	2026-11-23T04:38:23Z
+#258	5b031ad	claude/session-timezone	codecov/project	failure	62.28% (-0.02%) compared to 39e8630	2026-11-23T04:38:22Z
+#251	352b32e	claude/scan-error-exception	codecov/patch	success	No report found to compare against	2026-12-20T18:43:35Z
+#251	352b32e	claude/scan-error-exception	codecov/project	success	No report found to compare against	2026-12-20T18:43:35Z
+#249	39e8630	claude/posixct-timestamptz	codecov/patch	success	No report found to compare against	2026-11-23T04:35:11Z
+#249	39e8630	claude/posixct-timestamptz	codecov/project	success	No report found to compare against	2026-11-23T04:35:10Z
+#247	3e510d6	claude/defer-bind-execution	codecov/patch	success	88.35% of diff hit (target 61.69%)	2026-12-20T18:51:17Z
+#247	3e510d6	claude/defer-bind-execution	codecov/project	success	61.90% (+0.20%) compared to bd48cd1	2026-12-20T18:51:16Z
+#244	26961e1	main	codecov/patch	success	88.99% of diff hit (target 61.70%)	2026-12-10T17:18:11Z
+#244	26961e1	main	codecov/project	success	61.99% (+0.28%) compared to 7ba80bc	2026-12-10T17:18:10Z
+#239	f32c4ed	main	codecov/patch	success	96.17% of diff hit (target 61.72%)	2026-11-23T04:45:55Z
+#239	f32c4ed	main	codecov/project	success	62.22% (+0.50%) compared to 77c935c	2026-11-23T04:45:54Z
+#238	f0e70d7	main	codecov/patch	success	95.41% of diff hit (target 61.72%)	2026-11-23T04:44:40Z
+#238	f0e70d7	main	codecov/project	success	63.25% (+1.53%) compared to 77c935c	2026-11-23T04:44:39Z
+#237	beed507	main	codecov/patch	success	100.00% of diff hit (target 61.70%)	2026-12-10T17:15:29Z
+#237	beed507	main	codecov/project	success	61.74% (+0.03%) compared to 7ba80bc	2026-12-10T17:15:28Z
+#236	a84df29	main	codecov/patch	success	84.61% of diff hit (target 61.71%)	2026-12-20T18:49:43Z
+#236	a84df29	main	codecov/project	success	61.75% (+0.04%) compared to d74e1fc	2026-12-20T18:49:42Z
+#235	ced472a	main	codecov/patch	success	95.70% of diff hit (target 61.72%)	2026-11-22T22:12:03Z
+#235	ced472a	main	codecov/project	success	63.69% (+1.96%) compared to 77c935c	2026-11-22T22:11:59Z
+#234	bd48cd1	main	codecov/patch	success	76.59% of diff hit (target 61.71%)	2026-12-20T18:49:50Z
+#234	bd48cd1	main	codecov/project	success	61.69% (-0.02%) compared to d74e1fc, passed because coverage increased by 0.02% when compared to adjusted base (61.66%)	2026-12-20T18:49:49Z
+#229	10be0b3	main	codecov/patch	success	Coverage not affected when comparing 7ba80bc...10be0b3	2026-12-10T17:15:05Z
+#229	10be0b3	main	codecov/project	failure	61.68% (-0.02%) compared to 7ba80bc	2026-12-10T17:15:04Z
+#228	92f97f3	main	codecov/patch	success	Coverage not affected when comparing 7ba80bc...92f97f3	2026-12-10T17:16:12Z
+#228	92f97f3	main	codecov/project	success	61.71% (+0.01%) compared to 7ba80bc	2026-12-10T17:16:12Z
+#227	349f0ea	main	codecov/patch	success	Coverage not affected when comparing 7ba80bc...349f0ea	2026-12-10T17:15:15Z
+#227	349f0ea	main	codecov/project	failure	61.67% (-0.03%) compared to 7ba80bc	2026-12-10T17:15:15Z
+#226	3eca0e9	main	codecov/patch	success	Coverage not affected when comparing 7ba80bc...3eca0e9	2026-12-10T17:15:56Z
+#226	3eca0e9	main	codecov/project	failure	61.70% (-0.01%) compared to 7ba80bc	2026-12-10T17:15:55Z
+#225	b8d9f56	main	codecov/patch	success	Coverage not affected when comparing 7ba80bc...b8d9f56	2026-12-10T17:16:36Z
+#225	b8d9f56	main	codecov/project	failure	61.69% (-0.02%) compared to 7ba80bc	2026-12-10T17:16:35Z
+#224	4b8ec10	main	codecov/patch	success	Coverage not affected when comparing 7ba80bc...4b8ec10	2026-12-10T17:16:07Z
+#224	4b8ec10	main	codecov/project	success	61.72% (+0.01%) compared to 7ba80bc	2026-12-10T17:16:07Z
+#222	aaeb81c	v2.0-cyanoptera	codecov/patch	success	Coverage not affected	2026-11-21T22:57:34Z
+#222	aaeb81c	v2.0-cyanoptera	codecov/project	success	No report found to compare against	2026-11-21T22:57:32Z
