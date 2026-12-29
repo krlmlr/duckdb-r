@@ -21,19 +21,20 @@ action** — an issue that stays open is a decision, not a leftover:
 * `KEEP-ROADMAP` — deliberately open epic with a named next step.
 
 **An issue that is not specific to the R package needs a reproducer without R.**
-It is not specific when it reproduces without R, the fault lying in the engine, an extension, or the C API.
-This covers an issue from the tracker or from CI alike,
-the issue behind a `patch/` entry and every report to [`duckdb/duckdb`](https://github.com/duckdb/duckdb) included.
+It is not specific where the fault appears to lie in the engine, an extension, or the C API,
+rather than in the R layer or the glue.
+This holds for the issues behind `patch/` entries
+and for every report to [`duckdb/duckdb`](https://github.com/duckdb/duckdb).
 
 * Use the DuckDB command-line client at the affected version,
-  or, where that cannot show it, a small C or C++ program that links against libduckdb
-  ([`build/fast-paths/`](/handbook/build/fast-paths/README.md) says where a prebuilt one matching the vendored sources comes from).
-* State the engine version and source id (`PRAGMA version` prints both), the platform,
-  the commands or the program in full, and the expected and actual output.
+  or, where that cannot show it, a small C or C++ program that links against libduckdb.
+  [`scripts/install-libduckdb.sh`](/scripts/install-libduckdb.sh) installs a prebuilt one matching the vendored sources;
+  a `-dev` snapshot gets none, and the program is then built against the engine's own sources.
+* State the engine version and source id, the platform, the commands or the program in full, and the expected and actual output.
 * Keep it with the issue or pull request that carries the fix;
   a `patch/` entry's pull request and the upstream report both carry it.
 * Where it does not reproduce without R, say so there, with what was tried:
-  that points at the glue, or at how the package builds the engine.
+  the fault may then be the glue's.
 
 **A close without a code change
 is a close *with* a documentation change.**
