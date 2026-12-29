@@ -67,7 +67,6 @@ Where nanoarrow falls back to the storage of one, the entries below say so.</p><
 <li><p><code>arrow_large_buffer_size = true</code> gives strings, binary data and lists 64-bit offsets,
 as <code>large_string</code>, <code>large_binary</code> and <code>large_list</code>, which both readers convert as they convert the others.</p></li>
 <li><p><code>arrow_output_version</code>, <code>'1.0'</code> by default, gates the newer layouts.
-From <code>'1.1'</code>, a <code>DECIMAL</code> wider than 38 digits exports as <code>decimal256</code>; with <code>'1.0'</code> its export fails and names the setting.
 From <code>'1.4'</code>, binary data exports as <code>binary_view</code>,
 and <code>produce_arrow_string_view = true</code> and <code>arrow_output_list_view = true</code> take effect, as <code>string_view</code> and <code>list_view</code>;
 with an older version those two change nothing.
@@ -108,9 +107,7 @@ Their text reads them exactly (see <a href="duckdb_types.html">duckdb_types</a>)
 <li><p><strong><code>BIGNUM</code></strong> exports as <code>arrow.opaque</code> under either setting;
 nanoarrow reads its storage bytes as a <code>blob</code>.</p></li>
 <li><p><strong><code>DECIMAL(width, scale)</code></strong> exports as <code>decimal128(width, scale)</code>, or narrower from output version 1.5,
-and both read it as <code>numeric</code>; its rounding is a <a href="https://github.com/duckdb/duckdb-r/blob/main/handbook/usage/arrow-types/README.md#limitations" class="external-link">limitation</a>.
-A width past 38 exports as <code>decimal256(width, scale)</code> from output version 1.1, up to the 76 digits <code>decimal256</code> holds;
-a wider one has no Arrow type, and its export fails.</p></li>
+and both read it as <code>numeric</code>; its rounding is a <a href="https://github.com/duckdb/duckdb-r/blob/main/handbook/usage/arrow-types/README.md#limitations" class="external-link">limitation</a>.</p></li>
 <li><p><strong><code>FLOAT</code>, <code>DOUBLE</code></strong> export as <code>float</code> and <code>double</code>, and read as <code>numeric</code>.</p></li>
 </ul></div>
 
@@ -179,7 +176,7 @@ With <code>arrow_lossless_conversion</code> that field becomes <code>arrow.opaqu
 
 <p>Each Arrow type lands as one DuckDB type when DuckDB scans it:</p><ul><li><p><strong><code>bool</code>, <code>int8</code> to <code>int64</code>, <code>uint8</code> to <code>uint64</code>, <code>float</code>, <code>double</code></strong> land as <code>BOOLEAN</code>, the integer type of the same width and sign,
 <code>FLOAT</code> and <code>DOUBLE</code>.</p></li>
-<li><p><strong><code>decimal32</code>, <code>decimal64</code>, <code>decimal128</code>, <code>decimal256</code></strong> land as <code>DECIMAL</code> of the same width and scale.</p></li>
+<li><p><strong><code>decimal32</code>, <code>decimal64</code>, <code>decimal128</code></strong> land as <code>DECIMAL</code> of the same width and scale.</p></li>
 <li><p><strong><code>string</code>, <code>large_string</code>, <code>string_view</code></strong> land as <code>VARCHAR</code>,
 and <strong><code>binary</code>, <code>large_binary</code>, <code>binary_view</code>, <code>fixed_size_binary</code></strong> as <code>BLOB</code>.</p></li>
 <li><p><strong><code>date32</code>, <code>date64</code></strong> land as <code>DATE</code>.</p></li>
