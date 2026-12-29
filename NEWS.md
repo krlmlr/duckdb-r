@@ -1,3 +1,17 @@
+# duckdb (development version)
+
+Commits since v2.0.1.9001: <https://github.com/duckdb/duckdb-r/compare/v2.0.1.9001...v2.0-cyanoptera>.
+
+
+# duckdb 2.0.1.9001 (2026-12-29)
+
+## Bug fixes
+
+- R code that runs while an error is signalled, such as a calling handler or a finalizer, can query DuckDB again, instead of failing with "Connection already working on another query" (#3093).
+
+- Fix backtrace in rlang error reporting on R-devel, now active only if rlang >= 1.0.3 is installed.
+
+
 # duckdb 2.0.1 (2026-11-21)
 
 ## Features
@@ -747,7 +761,7 @@
 
 - Rethrow errors with rlang if installed (#522).
 
-- Improve error message for parsing erros during statement extraction (tidyverse/duckplyr#219, #521).
+- Improve error message for parsing erros during statement extraction ([tidyverse/duckplyr#219](https://github.com/tidyverse/duckplyr/issues/219), #521).
 
 ## Bug fixes
 
@@ -839,7 +853,7 @@
 - The `"difftime"` class is now mapped to the `INTERVAL` data type (#151).
 - Use latest tests from DBItest (#148).
 - Implement `n_distinct()` for multiple arguments using duckdb structs (@lschneiderbauer, #110, #122).
-- Include rfuns extension (hannes/duckdb-rfuns#78, #144).
+- Include rfuns extension ([hannes/duckdb-rfuns#78](https://github.com/hannes/duckdb-rfuns/issues/78), #144).
 - Map `NA` to `SQLNULL` (#143).
 
 ## Bug fixes
@@ -941,9 +955,9 @@
 
 - Move sources to <https://github.com/duckdb/duckdb-r> (@krlmlr).
 
-- Add ADBC integration with the adbcdrivermanager package (duckdb/duckdb#8172, @paleolimbot).
+- Add ADBC integration with the adbcdrivermanager package ([duckdb/duckdb#8172](https://github.com/duckdb/duckdb/issues/8172), @paleolimbot).
 
-- Full support of lists and structs in R (duckdb/duckdb#8503, @krlmlr).
+- Full support of lists and structs in R ([duckdb/duckdb#8503](https://github.com/duckdb/duckdb/issues/8503), @krlmlr).
 
 # duckdb 0.8.1-3 (2023-09-01)
 

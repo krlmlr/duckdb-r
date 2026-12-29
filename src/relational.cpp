@@ -351,6 +351,9 @@ void check_column_validity(SEXP col, const std::string &col_name, ConvertOpts::S
 
 	signal_handler.HandleInterrupt();
 
+	// Ahead of cpp11::stop(), which signals the error from this frame
+	signal_handler.Disable();
+
 	if (res->HasError()) {
 		stop("%s", res->GetError().c_str());
 	}
@@ -702,14 +705,18 @@ bool constant_expression_is_not_null(duckdb::expr_extptr_t expr) {
 	// to wrap the query in a CTE that bakes in the data frame pointer, so
 	// subsequent binds (e.g. during materialization) do not need to look up
 	// the data frame from the environment again.
-	D_ASSERT(con->db->env == R_NilValue);
+	// Restored rather than reset, as in rapi_prepare(): a calling handler reaches here
+	// while a failing rapi_prepare() on this database is still on the stack.
+	auto old_env = con->db->env;
+	auto old_env_convert_opts = con->db->env_convert_opts;
+	auto old_registered_dfs = con->db->registered_dfs;
 	con->db->env = (SEXP)env;
 	con->db->env_convert_opts = &con->convert_opts;
 	con->db->registered_dfs = Rf_cons(R_NilValue, R_NilValue);
 	duckdb_httplib::detail::scope_exit reset_db_env([&]() {
-		con->db->env = R_NilValue;
-		con->db->env_convert_opts = nullptr;
-		con->db->registered_dfs = R_NilValue;
+		con->db->env = old_env;
+		con->db->env_convert_opts = old_env_convert_opts;
+		con->db->registered_dfs = old_registered_dfs;
 	});
 
 	auto rel = con->conn->RelationFromQuery(sql);
@@ -784,19 +791,25 @@ bool constant_expression_is_not_null(duckdb::expr_extptr_t expr) {
 }
 
 [[cpp11::register]] void rapi_rel_to_parquet(duckdb::rel_extptr_t rel, std::string file_name, list options_sexps) {
+	// Converted ahead of the handler: a malformed option is refused with cpp11::stop()
+	auto options = ListToVectorOfValue(options_sexps);
+
 	EndOpenResults(*rel->rel->context->GetContext());
 	ScopedInterruptHandler signal_handler(rel->rel->context->GetContext());
 
-	rel->rel->WriteParquet(file_name, ListToVectorOfValue(options_sexps));
+	rel->rel->WriteParquet(file_name, std::move(options));
 
 	signal_handler.HandleInterrupt();
 }
 
 [[cpp11::register]] void rapi_rel_to_csv(duckdb::rel_extptr_t rel, std::string file_name, list options_sexps) {
+	// Converted ahead of the handler: a malformed option is refused with cpp11::stop()
+	auto options = ListToVectorOfValue(options_sexps);
+
 	EndOpenResults(*rel->rel->context->GetContext());
 	ScopedInterruptHandler signal_handler(rel->rel->context->GetContext());
 
-	rel->rel->WriteCSV(file_name, ListToVectorOfValue(options_sexps));
+	rel->rel->WriteCSV(file_name, std::move(options));
 
 	signal_handler.HandleInterrupt();
 }

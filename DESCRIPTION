@@ -1,6 +1,6 @@
 Package: duckdb
 Title: DBI Package for the DuckDB Database Management System
-Version: 2.0.1
+Version: 2.0.1.9001
 Config/duckdb/upstream: 8d78114e90a53823803660bf821f6073ac87da8c
 Authors@R: c(
     person("Hannes", "Mühleisen", , "hannes@cwi.nl", role = "aut",
@@ -58,7 +58,8 @@ Suggests:
     dplyr,
     hms,
     nanoarrow,
-    rlang,
+    pkgload,
+    rlang (>= 1.0.3),
     sf,
     testthat (>= 3.0.0),
     tibble,
@@ -83,7 +84,7 @@ Config/comment/gha/extra-packages: arrow does not compile against
 Config/gha/extra-packages: 
     adbcdrivermanager=?ignore-unavailable&ignore-build-errors,
     arrow=?ignore-build-errors
-Config/roxygen2/version: 8.1.1.9000
+Config/roxygen2/version: 8.1.2.9000
 Config/testthat/edition: 3
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
