@@ -57,6 +57,8 @@ and otherwise reads them uninitialized, by design.
 Valgrind's memcheck then reported those reads for every regular expression a query compiled or ran,
 in this package and in every package that tests with it under valgrind
 ([#3098](https://github.com/duckdb/duckdb-r/issues/3098)).
+Upstream's CMake build defines `RE2_ON_VALGRIND`, so upstream's own binaries never showed them
+([`2026-12-29-re2-sparse-arrays/`](/experiments/2026-12-29-re2-sparse-arrays/)).
 A build for MemorySanitizer is the exception: it keeps its own branch, which unpoisons the arrays and does not fill them.
 The fill is one linear pass each time a container is allocated or grown,
 which happens when a regular expression is compiled, and also for each NFA search and each DFA RE2 builds.
