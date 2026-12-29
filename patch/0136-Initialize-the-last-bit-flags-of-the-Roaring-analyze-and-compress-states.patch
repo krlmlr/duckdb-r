@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Initialize the last-bit flags of the Roaring analyze and compress states
+
+RoaringAnalyzeState::last_bit_set has no initializer, and the state is
+created with `new`, so the flag holds whatever the heap held. The source
+only reads it behind `!state.count ||`, which is false for the first
+bits of a container, but RoaringAnalyzeState::HandleByte() adds the
+condition to the run count as a number:
+
+    run_count += bit_info.run_count +
+                 (first_bit_set == false && (!count || last_bit_set == true));
+
+A compiler may evaluate `!count || last_bit_set` as a bitwise OR of the
+two operands, which is the same for a bool that holds 0 or 1, and add
+the result as it is. The Windows build of the R package (MinGW GCC of
+Rtools 4.5, -O2) behaves that way: with a heap byte G in the flag, the
+first container of a column gains `1 | G` runs instead of 1 whenever its
+first byte starts with an unset bit, that is, whenever the first row of
+a row group is NULL (or FALSE in a BOOLEAN column).
+
+The analyze phase then picks a run container with more runs than the
+compress phase writes. The surplus entries are never written: they are
+whatever the segment buffer held, since Roaring segments are not
+zero-initialized. Readers up to v2.0.0 skip them unnoticed as long as
+they decode to positions past the container. The reader of v2.0.1
+(duckdb/duckdb#27607) rejects them with "Corrupted Roaring segment:
+invalid run bounds or ordering", on a scan and on the CHECKPOINT that
+merges row groups written in the same session.
+
+Seen with the CRAN Windows binary of duckdb 2.0.1 (windows_amd64_mingw)
+on synthetic data: the rejected containers all start with a run at
+row 0 and claim an odd surplus (1 | G) over the runs they hold, for
+example 4 runs written and 52 claimed. The same statements with the
+MSVC CLI 2.0.1 and with GCC on Linux write valid segments.
+
+Both flags now start as false, so that no path can observe an
+indeterminate value. ContainerCompressionState::last_bit_set is only
+compared behind `length &&` and was not seen to misbehave; it is
+initialized for the same reason.
+
+Carried here until upstream takes it; reported upstream with
+duckdb/duckdb-r#3092.
+
+---
+ .../include/duckdb/storage/compression/roaring/roaring.hpp  | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/src/duckdb/src/include/duckdb/storage/compression/roaring/roaring.hpp b/src/duckdb/src/include/duckdb/storage/compression/roaring/roaring.hpp
+index 6c7ef07..5136013 100644
+--- a/src/duckdb/src/include/duckdb/storage/compression/roaring/roaring.hpp
++++ b/src/duckdb/src/include/duckdb/storage/compression/roaring/roaring.hpp
+@@ -243,8 +243,8 @@ public:
+ 	uint16_t zero_count = 0;
+ 	//! The amount of runs (of 0's) so far
+ 	uint16_t run_count = 0;
+-	//! Whether the last bit was set or not
+-	bool last_bit_set;
++	//! Whether the last bit was set or not (only meaningful once 'count' is non-zero)
++	bool last_bit_set = false;
+ 	//! The total amount of bits covered (one_count + zero_count)
+ 	uint16_t count = 0;
+ 
+@@ -294,7 +294,7 @@ public:
+ public:
+ 	//! Buffered append state (we don't want to append every bit separately)
+ 	uint16_t length = 0;
+-	bool last_bit_set;
++	bool last_bit_set = false;
+ 
+ 	//! Total amount of values covered by the container
+ 	uint16_t appended_count = 0;
