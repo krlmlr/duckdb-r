@@ -58,6 +58,7 @@ Suggests:
     dplyr,
     hms,
     nanoarrow,
+    pkgload,
     rlang (>= 1.0.3),
     sf,
     testthat (>= 3.0.0),
