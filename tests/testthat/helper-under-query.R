@@ -13,7 +13,7 @@
 # `locked_after_query` tells whether it was refused right after the query,
 # `locked_after_entry` whether it still was after the next entry point that drains, a dbClearResult().
 # The subprocess runs the code under test: the sources where they are loaded with load_all(),
-# the installed package otherwise (handbook/testing/guards/README.md).
+# as the parent built them, and the installed package otherwise (handbook/testing/guards/README.md).
 # Handbook: handbook/architecture/glue/threading/README.md
 run_under_query <- function(action, streamed = FALSE) {
   skip_on_cran()
@@ -28,8 +28,10 @@ run_under_query <- function(action, streamed = FALSE) {
   # The namespace by name in the subprocess, after loading the sources this process runs if it runs sources
   get_ns <- function(pkg, dev_path) {
     if (!is.null(dev_path)) {
+      # The library as the parent built it: nothing is compiled or written into the source tree here
       pkgload::load_all(
         dev_path,
+        compile = FALSE,
         quiet = TRUE,
         helpers = FALSE,
         attach_testthat = FALSE
@@ -49,26 +51,36 @@ run_under_query <- function(action, streamed = FALSE) {
     function(pkg, dev_path, get_ns, other_path, action, streamed) {
       ns <- get_ns(pkg, dev_path)
       open <- function(...) DBI::dbConnect(ns$duckdb(..., shared_home = FALSE))
-      # Whether another process is refused the file of `other`
+      # Whether another process is refused the file of `other`.
+      # The refusal is the engine's own error on opening a database file that another process has open,
+      # "Could not set lock on file" on Unix and "Cannot open file" on Windows by its sources,
+      # seen here on Linux only. Any other failure of that process is an error, not a lock.
       locked <- function() {
-        tryCatch(
-          {
-            callr::r(
-              function(pkg, dev_path, get_ns, other_path) {
-                drv <- get_ns(pkg, dev_path)$duckdb(
-                  other_path,
-                  shared_home = FALSE
-                )
+        message <- callr::r(
+          function(pkg, dev_path, get_ns, other_path) {
+            ns <- get_ns(pkg, dev_path)
+            tryCatch(
+              {
+                drv <- ns$duckdb(other_path, shared_home = FALSE)
                 DBI::dbDisconnect(DBI::dbConnect(drv), shutdown = TRUE)
+                NA_character_
               },
-              list(pkg, dev_path, get_ns, other_path),
-              timeout = 30
+              error = conditionMessage
             )
-            FALSE
           },
-          callr_timeout_error = function(e) stop(e),
-          error = function(e) TRUE
+          list(pkg, dev_path, get_ns, other_path),
+          timeout = 20
         )
+        if (is.na(message)) {
+          return(FALSE)
+        }
+        if (!grepl("Could not set lock on file|Cannot open file", message)) {
+          stop(
+            "Opening the database in another process failed otherwise: ",
+            message
+          )
+        }
+        TRUE
       }
 
       holder <- new.env()
@@ -152,6 +164,6 @@ run_under_query <- function(action, streamed = FALSE) {
       action = action,
       streamed = streamed
     ),
-    timeout = 120
+    timeout = 60
   )
 }

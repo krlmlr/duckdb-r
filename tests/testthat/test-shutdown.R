@@ -109,6 +109,8 @@ test_that("a connection finalized while a streamed result is fetched does not wa
 })
 
 test_that("a result cleared and a connection closed while R code runs under a query do not wait (#3086)", {
+  # Pins only that neither call waits: the Arrow result of the closed connection is still held,
+  # and keeps its database open, so there is no release to assert.
   out <- run_under_query(function(holder) {
     DBI::dbClearResult(holder$res)
     DBI::dbDisconnect(holder$other, shutdown = TRUE)
