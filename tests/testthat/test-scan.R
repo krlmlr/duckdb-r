@@ -148,25 +148,37 @@ test_that("A view over a data frame is queried from a function's frame (#3089)",
   )
 })
 
-test_that("A task binds a view over a data frame on R's thread only", {
+test_that("The environment scan declines off R's thread while a query on R's thread is bound", {
+  con <- local_con(drv = duckdb(environment_scan = TRUE))
+  con2 <- local_con(drv = con@driver)
+
+  x <- data.frame(a = 1L)
+  # Forced while `con` binds "FROM y", with the lookup open for the whole database.
+  # A thread of its own then binds "FROM x", and must not look `x` up in R.
+  off_r_thread <- NULL
+  delayedAssign("y", {
+    off_r_thread <- query_off_r_thread(con2, "FROM x")
+    data.frame(b = 2L)
+  })
+
+  expect_equal(dbGetQuery(con, "FROM y"), data.frame(b = 2L))
+  expect_match(off_r_thread, "Table with name x does not exist", fixed = TRUE)
+})
+
+test_that("A task binds a view over a data frame when R's thread runs every task", {
   con <- local_con(drv = duckdb(environment_scan = TRUE))
 
   x <- data.frame(a = 2L)
   dbExecute(con, "CREATE VIEW v AS SELECT * FROM x")
-  # pragma_table_info() binds the view's query again in a task
-  sql <- "SELECT count(*)::INTEGER AS n FROM v, pragma_table_info('v')"
-
-  # A thread of the engine's pool must not look `x` up in R: the scan declines there
-  out <- tryCatch(dbGetQuery(con, sql), error = conditionMessage)
-  if (is.character(out)) {
-    expect_match(out, "Table with name x does not exist", fixed = TRUE)
-  } else {
-    expect_equal(out, data.frame(n = 1L))
-  }
-
-  # With one thread, R's thread runs every task
   dbExecute(con, "SET threads = 1")
-  expect_equal(dbGetQuery(con, sql), data.frame(n = 1L))
+  # pragma_table_info() binds the view's query again in a task
+  expect_equal(
+    dbGetQuery(
+      con,
+      "SELECT count(*)::INTEGER AS n FROM v, pragma_table_info('v')"
+    ),
+    data.frame(n = 1L)
+  )
 })
 
 test_that("A result retains no environment without `environment_scan`", {
