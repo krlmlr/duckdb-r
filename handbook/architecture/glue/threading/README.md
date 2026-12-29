@@ -62,6 +62,16 @@ A task's bind still calls R's C API, though.
 It takes each payload with `DATAPTR()` or `DATAPTR_RO()`, which for an ALTREP vector dispatch its class's `Dataptr` method
 and clear and restore R's global flag for its collector around the call.
 
+**The environment scan looks a name up on R's thread only.**
+With `duckdb(environment_scan = TRUE)`, an unknown table name is looked up in the caller's environment
+(`EnvironmentScanReplacement()` in [`src/register.cpp`](/src/register.cpp)), which can force a promise, arbitrary R code.
+The lookup is open while a statement is prepared and while it executes,
+since the engine binds a view again when a prepared statement that reads one runs
+([#3089](https://github.com/duckdb/duckdb-r/issues/3089)).
+A task that binds such a view during execution can run on a thread of the engine's pool, where the scan declines.
+The query then fails with "Table with name x does not exist", and `SET threads = 1` is the way through here too.
+[`tests/testthat/test-scan.R`](/tests/testthat/test-scan.R) pins both.
+
 **The other paths into R, and what keeps each of them safe.**
 The Arrow scan calls R to produce its stream,
 and that call is moved onto the scheduling thread by
