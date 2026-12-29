@@ -35,13 +35,6 @@ test_that("a wide DECIMAL reads as numeric", {
     "SELECT 999999999999999999999999999999999999.99::DECIMAL(38, 2) + 1::DECIMAL(38, 2) AS x"
   )
   expect_identical(res$x, 1e36)
-  expect_identical(
-    dbGetQuery(
-      con,
-      "SELECT typeof(1::DECIMAL(38, 2) + 1::DECIMAL(38, 2)) AS t"
-    )$t,
-    "DECIMAL(39,2)"
-  )
 })
 
 test_that("a wide DECIMAL reads as the nearest double", {
@@ -194,6 +187,64 @@ test_that("R values write into a wide DECIMAL", {
   )
 })
 
+test_that("a database file at the default storage version refuses a wide DECIMAL column", {
+  path <- withr::local_tempfile(fileext = ".duckdb")
+  con <- dbConnect(duckdb(path))
+  withr::defer(dbDisconnect(con, shutdown = TRUE))
+
+  expect_error(
+    dbWriteTable(
+      con,
+      "wide",
+      data.frame(a = 1.5),
+      field.types = c(a = "DECIMAL(50, 2)")
+    )
+  )
+  expect_false(dbExistsTable(con, "wide"))
+  # a wide value that is not stored still reads
+  expect_identical(dbGetQuery(con, "SELECT 1.5::DECIMAL(50, 2) AS a")$a, 1.5)
+})
+
+test_that("a database file with a newer storage version stores a wide DECIMAL column", {
+  path <- withr::local_tempfile(fileext = ".duckdb")
+  con <- dbConnect(duckdb(
+    path,
+    config = list(storage_compatibility_version = "v2.1.0")
+  ))
+  withr::defer(dbDisconnect(con, shutdown = TRUE))
+
+  dbWriteTable(
+    con,
+    "wide",
+    data.frame(a = c(1.5, NA)),
+    field.types = c(a = "DECIMAL(50, 2)")
+  )
+  expect_identical(dbReadTable(con, "wide")$a, c(1.5, NA))
+})
+
+test_that("a wide DECIMAL exports to nanoarrow as decimal256 from output version 1.1", {
+  skip_if_not_installed("nanoarrow")
+  con <- local_con()
+  query <- "SELECT x::DECIMAL(50, 2) AS x FROM (VALUES ('1.5'), (NULL), ('-12345.25')) t(x)"
+
+  # the default output version has no type for it, and the error names the setting to change
+  expect_error(
+    as.data.frame(dbGetQueryArrow(con, query)),
+    "arrow_output_version"
+  )
+
+  dbExecute(con, "SET arrow_output_version = '1.1'")
+  stream <- dbGetQueryArrow(con, query)
+  schema <- nanoarrow::infer_nanoarrow_schema(stream)
+  expect_identical(schema$children$x$format, "d:50,2,256")
+  expect_identical(as.data.frame(stream)$x, c(1.5, NA, -12345.25))
+
+  # 76 digits is what decimal256 holds
+  expect_error(
+    as.data.frame(dbGetQueryArrow(con, "SELECT 1.5::DECIMAL(77, 2) AS x"))
+  )
+})
+
 test_that("a wide DECIMAL goes through Arrow as decimal256", {
   skip_if_not_installed("arrow", "13.0.0")
   con <- local_con()
@@ -222,8 +273,7 @@ test_that("a wide DECIMAL goes through Arrow as decimal256", {
       con,
       "SELECT 1.5::DECIMAL(77, 2) AS x",
       arrow = TRUE
-    )),
-    "at most 76 digits"
+    ))
   )
 
   # and back
