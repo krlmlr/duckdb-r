@@ -5,8 +5,10 @@
 # `claude/duckdb-2.0.2-issue-3092` only, in commits that change nothing else.
 # Drop them as a unit before anything from this branch merges.
 #
-# The job builds nothing: it installs the released CRAN binaries, so there is
-# no execution environment to cache and a run takes minutes.
+# The `repro` and `red-test` jobs build nothing: they install the released CRAN
+# binaries. The `fix` job builds the package cold on the runner, about 25
+# minutes, and then rebuilds one object; it keeps no cache, since the workflow
+# is dropped once its runs are linked from the pull request.
 
 name: issue-3092
 
@@ -123,14 +125,16 @@ jobs:
           compression-level: 9
 
   fix:
-    # Red then green: the released Windows binary must hit the error, the branch built from source must not.
-    # The build is cold on every run: this workflow is temporary and keeps no cache.
+    # Red then green on one runner with one toolchain: the released binary and the unchanged tree built here
+    # must hit the error, the tree with the patch must not.
     if: ${{ !contains(github.event.head_commit.message, '[skip-build]') }}
     name: red-green (windows-latest)
     runs-on: windows-latest
     timeout-minutes: 240
     env:
       FUZZ_SECONDS: "240"
+      PATCH: patch/0136-Initialize-the-last-bit-flags-of-the-Roaring-analyze-and-compress-states.patch
+      UNIT: src/duckdb/ub_src_storage_compression_roaring.o
     steps:
       - uses: actions/checkout@v6
 
@@ -146,45 +150,85 @@ jobs:
           install.packages(c("DBI", "duckdb", "testthat", "withr", "cli", "rlang", "lifecycle"), type = "binary")
           stopifnot(packageVersion("duckdb") == "2.0.1")
 
+      - name: Write the script that runs the fuzz and the regression test against one library
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/leg.sh" <<'LEG'
+          # Usage: leg.sh <name> [<library>]; prints "<name>-fuzz=<FAULT|OK|OTHER>" and "<name>-test=<FAULT|OK|OTHER>"
+          name="$1"
+          cd "$RUNNER_TEMP" && mkdir -p "$name"
+          if [ -n "$2" ]; then export R_LIBS="$(cygpath -m "$2")"; fi
+          Rscript -e 'library(duckdb); con <- DBI::dbConnect(duckdb()); cat(system.file(package = "duckdb"), DBI::dbGetQuery(con, "PRAGMA platform")[[1]], "\n")' 2>&1 | tail -1
+          verdict() { if grep -q "Corrupted Roaring segment: invalid run bounds or ordering" "$1"; then echo FAULT; elif [ "$2" = 0 ]; then echo OK; else echo OTHER; fi; }
+          Rscript "$GITHUB_WORKSPACE/.github/issue-3092/repro.R" --fuzz "$RUNNER_TEMP/$name" "$FUZZ_SECONDS" > "$name-fuzz.log" 2>&1 && status=0 || status=$?
+          grep "Corrupted\|fuzz iterations" "$name-fuzz.log" | tail -2
+          echo "$name-fuzz=$(verdict "$name-fuzz.log" $status)" | tee -a "$GITHUB_OUTPUT"
+          cp "$GITHUB_WORKSPACE/tests/testthat/test-roaring.R" "$name/"
+          Rscript -e 'library(testthat); library(DBI); library(duckdb); r <- as.data.frame(test_file(file.path(commandArgs(TRUE), "test-roaring.R"), reporter = "summary", package = "duckdb", load_package = "installed")); stopifnot(sum(r$failed) == 0, !any(r$error), sum(r$passed) > 0)' "$name" > "$name-test.log" 2>&1 && status=0 || status=$?
+          grep "Corrupted\|DONE" "$name-test.log" | tail -2
+          echo "$name-test=$(verdict "$name-test.log" $status)" | tee -a "$GITHUB_OUTPUT"
+          LEG
+
       - name: "Red: the released binary"
-        id: red
+        id: released
         shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/red" && cd "$RUNNER_TEMP"
-          Rscript "$GITHUB_WORKSPACE/.github/issue-3092/repro.R" --fuzz "$RUNNER_TEMP/red" "$FUZZ_SECONDS" > red.log 2>&1 && status=0 || status=$?
-          grep -v "extensions\|ecrets\|temporary directory\|R session ends\|duckdb_storage\|Rtmp" red.log | tail -5
-          if grep -q "Corrupted Roaring segment: invalid run bounds or ordering" red.log; then echo "verdict=FAULT" >> "$GITHUB_OUTPUT"; else echo "verdict=OK-or-other-$status" >> "$GITHUB_OUTPUT"; fi
+        run: bash "$RUNNER_TEMP/leg.sh" released
 
-      - name: Build the branch
+      - name: Build the unchanged tree
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/lib-fixed"
           g++ --version | head -1
-          MAKEFLAGS=-j4 R CMD INSTALL --no-test-load --library="$RUNNER_TEMP/lib-fixed" . > "$RUNNER_TEMP/build.log" 2>&1 || (tail -50 "$RUNNER_TEMP/build.log"; exit 1)
-          tail -3 "$RUNNER_TEMP/build.log"
+          # The tree of the base branch: the patch reversed, which leaves the engine as v2.0-cyanoptera has it.
+          patch -R -p1 < "$PATCH"
+          git diff --stat origin/v2.0-cyanoptera -- src/duckdb 2>/dev/null || true
+          mkdir -p "$RUNNER_TEMP/lib-base"
+          MAKEFLAGS=-j4 R CMD INSTALL --no-test-load --library="$RUNNER_TEMP/lib-base" . > "$RUNNER_TEMP/build-base.log" 2>&1 || (tail -50 "$RUNNER_TEMP/build-base.log"; exit 1)
+          echo "compiler invocations: $(grep -c 'g++' "$RUNNER_TEMP/build-base.log")"
+          tail -1 "$RUNNER_TEMP/build-base.log"
 
-      - name: "Green: the branch"
-        id: green
+      - name: "Red: the unchanged tree"
+        id: base
+        shell: bash
+        run: bash "$RUNNER_TEMP/leg.sh" base "$RUNNER_TEMP/lib-base"
+
+      - name: Apply the patch and rebuild the one object that includes the header
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/green" && cd "$RUNNER_TEMP"
-          export R_LIBS="$(cygpath -m "$RUNNER_TEMP/lib-fixed")"
-          Rscript -e 'library(duckdb); con <- DBI::dbConnect(duckdb()); print(DBI::dbGetQuery(con, "PRAGMA platform")); print(system.file(package = "duckdb"))'
-          Rscript "$GITHUB_WORKSPACE/.github/issue-3092/repro.R" --fuzz "$RUNNER_TEMP/green" "$FUZZ_SECONDS" > green.log 2>&1 && fuzz=0 || fuzz=$?
-          grep -v "extensions\|ecrets\|temporary directory\|R session ends\|duckdb_storage\|Rtmp" green.log | tail -5
-          Rscript -e 'library(testthat); library(DBI); library(duckdb); d <- file.path(Sys.getenv("RUNNER_TEMP"), "tests"); dir.create(d); file.copy(file.path(Sys.getenv("GITHUB_WORKSPACE"), "tests/testthat/test-roaring.R"), d); r <- as.data.frame(test_file(file.path(d, "test-roaring.R"), reporter = "summary")); stopifnot(sum(r$failed) == 0, !any(r$error), sum(r$passed) > 0)' && test=0 || test=$?
-          echo "fuzz=$fuzz" >> "$GITHUB_OUTPUT"
-          echo "test=$test" >> "$GITHUB_OUTPUT"
+          patch -p1 < "$PATCH"
+          git status --short -- src/duckdb patch | head
+          # make does not track the engine headers; the Roaring unity file is the only source that includes this one.
+          grep -rl "roaring/roaring.hpp\|roaring/appender.hpp" src/duckdb --include='*.cpp'
+          rm "$UNIT"
+          mkdir -p "$RUNNER_TEMP/lib-fixed"
+          MAKEFLAGS=-j4 R CMD INSTALL --no-test-load --library="$RUNNER_TEMP/lib-fixed" . > "$RUNNER_TEMP/build-fixed.log" 2>&1 || (tail -50 "$RUNNER_TEMP/build-fixed.log"; exit 1)
+          echo "compiler invocations: $(grep -c 'g++' "$RUNNER_TEMP/build-fixed.log")"
+          grep -c "ub_src_storage_compression_roaring" "$RUNNER_TEMP/build-fixed.log"
+          tail -1 "$RUNNER_TEMP/build-fixed.log"
+
+      - name: "Green: the tree with the patch"
+        id: fixed
+        shell: bash
+        run: bash "$RUNNER_TEMP/leg.sh" fixed "$RUNNER_TEMP/lib-fixed"
 
       - name: Verdict
         shell: bash
+        env:
+          RELEASED_FUZZ: ${{ steps.released.outputs.released-fuzz }}
+          RELEASED_TEST: ${{ steps.released.outputs.released-test }}
+          BASE_FUZZ: ${{ steps.base.outputs.base-fuzz }}
+          BASE_TEST: ${{ steps.base.outputs.base-test }}
+          FIXED_FUZZ: ${{ steps.fixed.outputs.fixed-fuzz }}
+          FIXED_TEST: ${{ steps.fixed.outputs.fixed-test }}
         run: |
-          echo "- released binary 2.0.1, fuzz: ${{ steps.red.outputs.verdict }} (expected FAULT)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- branch build, fuzz exit status: ${{ steps.green.outputs.fuzz }}, regression test exit status: ${{ steps.green.outputs.test }} (expected 0 and 0)" >> "$GITHUB_STEP_SUMMARY"
-          cat "$GITHUB_STEP_SUMMARY"
-          test "${{ steps.red.outputs.verdict }}" = "FAULT"
-          test "${{ steps.green.outputs.fuzz }}" = "0"
-          test "${{ steps.green.outputs.test }}" = "0"
+          {
+            echo "- released binary 2.0.1: fuzz $RELEASED_FUZZ, regression test $RELEASED_TEST (expected FAULT; the test is reported, not asserted)"
+            echo "- unchanged tree built here: fuzz $BASE_FUZZ, regression test $BASE_TEST (expected FAULT; the test is reported, not asserted)"
+            echo "- tree with the patch built here: fuzz $FIXED_FUZZ, regression test $FIXED_TEST (expected OK and OK)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$RELEASED_FUZZ" = FAULT
+          test "$BASE_FUZZ" = FAULT
+          test "$FIXED_FUZZ" = OK
+          test "$FIXED_TEST" = OK
 
   red-test:
     # The regression test against the released Windows binary, which must fail with the error of the issue.
