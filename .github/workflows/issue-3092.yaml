@@ -125,6 +125,7 @@ jobs:
   fix:
     # Red then green: the released Windows binary must hit the error, the branch built from source must not.
     # The build is cold on every run: this workflow is temporary and keeps no cache.
+    if: ${{ !contains(github.event.head_commit.message, '[skip-build]') }}
     name: red-green (windows-latest)
     runs-on: windows-latest
     timeout-minutes: 240
@@ -184,3 +185,28 @@ jobs:
           test "${{ steps.red.outputs.verdict }}" = "FAULT"
           test "${{ steps.green.outputs.fuzz }}" = "0"
           test "${{ steps.green.outputs.test }}" = "0"
+
+  red-test:
+    # The regression test against the released Windows binary, which must fail with the error of the issue.
+    name: regression test, released binary (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: tests/testthat
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - name: Run the regression test with duckdb 2.0.1 from CRAN
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          mkdir tests && cp "$GITHUB_WORKSPACE/tests/testthat/test-roaring.R" tests/
+          Rscript -e 'install.packages(c("DBI", "duckdb", "testthat", "withr"), type = "binary"); stopifnot(packageVersion("duckdb") == "2.0.1")'
+          Rscript -e 'library(testthat); library(DBI); library(duckdb); test_file("tests/test-roaring.R", reporter = "summary")' > red-test.log 2>&1 || true
+          grep -v "extensions\|ecrets\|temporary directory\|R session ends\|duckdb_storage\|Rtmp" red-test.log | tail -30
+          grep -q "Corrupted Roaring segment: invalid run bounds or ordering" red-test.log
