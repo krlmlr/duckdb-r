@@ -182,6 +182,13 @@ and the `spatial` extension's own types:
 * `HUGEINT`, `UHUGEINT` and `DECIMAL` past a double's 15 to 17 significant digits,
   and `BIGINT` and `UBIGINT` past 2^53, read as rounded doubles;
   under `bigint = "integer64"`, a `UBIGINT` of 2^63 reads as `NA`, and one past it wraps to a negative number.
+* A `DECIMAL` wider than 38 digits reads as the nearest double, and as `Inf` or `-Inf` past the range of one,
+  pinned by [`tests/testthat/test-decimal-wide.R`](/tests/testthat/test-decimal-wide.R).
+  Each value converts through its decimal text, at a cost that grows with the square of its number of digits:
+  2,000 values of 1,000 digits read in a few hundredths of a second, and 2,000 values of 10,000 digits in about two seconds.
+  The conversion cannot be interrupted.
+  A database file at the default storage version refuses a column of such a type,
+  so writing one works in memory, or in a file opened with `storage_compatibility_version` at `'v2.1.0'` or later.
 * A string holding a NUL byte is refused on the way out, pinned by [`tests/testthat/test-null_byte.R`](/tests/testthat/test-null_byte.R).
 * UTF-8 is required, strictly.
   DuckDB checks string validity and rejects invalid UTF-8;
