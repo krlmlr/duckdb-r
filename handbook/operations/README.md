@@ -9,7 +9,7 @@ the irreversible moves — a cutover, a release, a close —
 are a human's call, recorded where they were taken.
 
 * [`vendoring/`](vendoring/) — how upstream becomes `src/duckdb/`, one commit at a time
-* [`triage/`](triage/): issue intake: verdicts, where the knowledge routes, and what an engine issue has to show
+* [`triage/`](triage/): issue intake, its verdicts, where the knowledge routes, and what an engine issue has to show
 * [`fork/`](fork/): working from the fork, what lives where, refs written there first, its tags and its freeze
 * [`review/`](review/): which branch a pull request targets, pull-request flow and stewardship
 * [`ci/`](ci/) — what runs on every push: workflows, per-commit builds, the matrix
