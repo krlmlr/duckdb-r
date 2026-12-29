@@ -102,6 +102,7 @@ keeping the inode and the stat cache, and reports `N files changed, M unchanged`
 **The patch stack** under [`patch/`](/patch) applies R-specific
 modifications to the vendored tree in place,
 and patches are sent upstream as pull requests every once in a while.
+The issue behind a patch needs a reproducer without R ([`triage/`](/handbook/operations/triage/README.md)).
 A patch that stops applying forward is not one case but two,
 and the run tells them apart:
 
