@@ -16,7 +16,6 @@
   'test-DBItest.R:4:3' [success]
   'test-DBItest.R:4:3' [success]
   'test-DBItest.R:4:3' [success]
-  'test-DBItest.R:4:3' [success]
 End test: DBItest[duckdb]: Arrow: arrow_write_table_arrow_roundtrip_keywords
 
 Start test: DBItest[duckdb]: Arrow: arrow_write_table_arrow_roundtrip_quotes
@@ -7238,7 +7237,7 @@ End test: an explicit shared_home choice silences a later bare duckdb()
 
 Start test: reusing a cached on-disk driver does not record a storage choice
 duckdb keeps downloaded extensions and secrets in a temporary directory:
-i /tmp/RtmpDHcxuV/duckdb
+i /tmp/RtmpfzmHU2/duckdb
 This is removed when the R session ends.
 * Extensions are re-downloaded each session.
 * Secrets are lost.
@@ -8215,7 +8214,7 @@ gate clean: success
     GNU Fortran (Ubuntu 15.2.0-16ubuntu1) 15.2.0
 * running under: Ubuntu 26.04.1 LTS
 * using session charset: UTF-8
-* current time: 2026-12-29 12:24:49 UTC
+* current time: 2026-12-29 13:00:18 UTC
 * using options ‘--no-manual --as-cran’
 * checking for file ‘duckdb/DESCRIPTION’ ... OK
 * this is package ‘duckdb’ version ‘2.0.1’
@@ -8228,7 +8227,7 @@ gate clean: success
 * checking for hidden files and directories ... OK
 * checking for portable file names ... OK
 * checking for sufficient/correct file permissions ... OK
-* checking whether package ‘duckdb’ can be installed ... [42s/32s] OK
+* checking whether package ‘duckdb’ can be installed ... [44s/34s] OK
 * used C++ compiler: ‘g++ (Ubuntu 15.2.0-16ubuntu1) 15.2.0’
 * checking C++ specification ... INFO
   specified C++17
@@ -8277,8 +8276,8 @@ gate clean: success
 * checking for unstated dependencies in ‘tests’ ... WARNING
 '::' or ':::' import not declared from: ‘pkgload’
 * checking tests ...
-  Running ‘testthat.R’ [118s/109s]
- [118s/109s] OK
+  Running ‘testthat.R’ [127s/120s]
+ [128s/120s] OK
 * checking for non-standard things in the check directory ... OK
 * checking for detritus in the temp directory ... OK
 * checking for new files in some other directories ... OK
@@ -8288,8 +8287,9 @@ Status: 1 WARNING
 See
   ‘/home/runner/work/duckdb-r/duckdb-r/check/duckdb.Rcheck/00check.log’
 for details.
+
 ── R CMD check results ─────────────────────────────────────── duckdb 2.0.1 ────
-Duration: 2m 47.9s
+Duration: 3m 3.1s
 
 ❯ checking for unstated dependencies in ‘tests’ ... WARNING
   '::' or ':::' import not declared from: ‘pkgload’
@@ -8830,7 +8830,7 @@ Error : Invalid: Invalid Input Error: The query result was invalidated by anothe
 > cleanEx()
 > options(digits = 7L)
 > base::cat("Time elapsed: ", proc.time() - base::get("ptime", pos = 'CheckExEnv'),"\n")
-Time elapsed:  1.586 0.083 1.66 0 0 
+Time elapsed:  1.894 0.083 1.969 0 0 
 > grDevices::dev.off()
 null device 
           1 
@@ -9218,7 +9218,7 @@ i This message has been shown 60 times and will not be shown again this session.
 x
 x
 duckdb keeps downloaded extensions and secrets in a temporary directory:
-i /tmp/RtmpZSu6g5/working_dir/RtmpmiAa4s/duckdb
+i /tmp/RtmpvdqPcB/working_dir/RtmpF514w7/duckdb
 This is removed when the R session ends.
 * Extensions are re-downloaded each session.
 * Secrets are lost.
@@ -9597,7 +9597,7 @@ i This message has been shown 60 times and will not be shown again this session.
 > 
 > proc.time()
    user  system elapsed 
-109.096   8.447 109.191 
+118.372   8.930 119.779 
 ::endgroup::
 ::endgroup::
 gate check: failure
