@@ -54,7 +54,8 @@ run_under_query <- function(action, streamed = FALSE) {
       # Whether another process is refused the file of `other`.
       # The refusal is the engine's own error on opening a database file that another process has open,
       # "Could not set lock on file" on Unix and "Cannot open file" on Windows by its sources,
-      # seen here on Linux only. Any other failure of that process is an error, not a lock.
+      # the first seen on Linux, the second unproven by a run.
+      # Any other failure of that process is an error, not a lock.
       locked <- function() {
         message <- callr::r(
           function(pkg, dev_path, get_ns, other_path) {
@@ -74,7 +75,12 @@ run_under_query <- function(action, streamed = FALSE) {
         if (is.na(message)) {
           return(FALSE)
         }
-        if (!grepl("Could not set lock on file|Cannot open file", message)) {
+        refusal <- if (.Platform$OS.type == "windows") {
+          "Cannot open file"
+        } else {
+          "Could not set lock on file"
+        }
+        if (!grepl(refusal, message, fixed = TRUE)) {
           stop(
             "Opening the database in another process failed otherwise: ",
             message
