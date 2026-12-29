@@ -101,17 +101,20 @@ test_that("the rethrow names the caller and keeps the message readable", {
   })
 })
 
-test_that("the rethrow names the frame it is given, whatever `.Generic` says", {
+test_that("the rethrow names an S4 method frame's own call, whatever `.Generic` says", {
   # R 4.7 binds `.Generic` in the frame of an S4 generic as well as in its method's.
-  # rlang, handed a frame that binds it, climbs past every earlier frame with the same value,
-  # which would name `outer()` here. Plain closures stand in for the generic and its method,
-  # so this fails on every R version without the fix.
+  # rlang climbs from a frame that binds it past every earlier frame with the same value.
+  # That would name `outer()` here.
+  # Plain closures binding what an S4 dispatch binds stand in for the generic and its method.
+  # This fails on every R version without the conversion.
   method <- function() {
     .Generic <- "generic"
+    .defined <- "signature"
     rethrow_error_from_rapi(simpleError("boom"), environment())
   }
   generic <- function() {
     .Generic <- "generic"
+    .defined <- "signature"
     method()
   }
   outer <- function() generic()
@@ -124,6 +127,32 @@ test_that("the rethrow names the frame it is given, whatever `.Generic` says", {
   expect_equal(conditionCall(err), quote(f(x)))
   err <- expect_error(rethrow_error_from_rapi(simpleError("boom"), globalenv()))
   expect_null(conditionCall(err))
+})
+
+test_that("the rethrow leaves an S3 method frame to rlang, which names the generic", {
+  # Only an S4 method frame is resolved to its call.
+  # An S3 method frame binds `.Generic` too, and rlang's relabelling is what turns it into the generic's call.
+  my_generic <- function(x) UseMethod("my_generic")
+  my_generic.default <- function(x) {
+    rethrow_error_from_rapi(simpleError("boom"), environment())
+  }
+
+  err <- expect_error(my_generic(1), "boom")
+  expect_equal(conditionCall(err), quote(my_generic(1)))
+})
+
+test_that("the backtrace of a rethrown engine error ends at the call it names", {
+  # The frame stays the bottom of the backtrace when only its call is handed to rlang.
+  # The wrapper, the handler and the `rapi_*()` call below it stay hidden.
+  con <- local_con()
+
+  err <- expect_error(dbGetQuery(con, "SELECT missing_column"))
+
+  visible <- err$trace$call[err$trace$visible]
+  expect_equal(visible[[length(visible)]], conditionCall(err))
+  expect_equal(rlang::call_name(conditionCall(err)), "dbSendQuery")
+  names <- unlist(lapply(visible, rlang::call_name))
+  expect_false(any(c("rethrow_error_from_rapi", "rapi_prepare") %in% names))
 })
 
 test_that("errors raised before the engine keep the plain rethrow", {
