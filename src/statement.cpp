@@ -469,8 +469,8 @@ static SEXP rapi_execute_impl(RStatement *stmt, const duckdb::ConvertOpts &conve
 		// original caller's environment and connection options, including for a later dbBind().
 		// A fresh list protects frames only until the bound scans take ownership, so repeated
 		// executions do not retain every previously resolved data frame.
-		// The scope ends with the engine calls: the shared state points at it,
-		// and converting the result calls R, which can leave this frame without unwinding it.
+		// The scope ends with the engine calls: converting the result calls R, which can leave
+		// this frame without unwinding it, and the lookup would then stay open in this environment.
 		EnvironmentScanScope environment_scope(stmt->environment_scan, stmt->env, stmt->env_convert_opts);
 
 		if (allow_stream_result) {

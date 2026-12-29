@@ -74,6 +74,8 @@ issued while a query on R's thread holds the lookup open.
 A task that binds such a view during execution fails that way when a thread of the engine's pool takes it,
 "Table with name x does not exist", and `SET threads = 1` is the way through for a materialized result, which the same file pins.
 A streamed Arrow result has none: its tasks run while the stream is read, when the lookup is closed, so the bind fails on R's thread too.
+The one state in which a lookup stays open outside a call is
+[`objects/`](/handbook/architecture/glue/objects/README.md)'s, with the state that holds it.
 What is open is kept per database, not per connection.
 A bind on another connection of the same database that R's thread runs meanwhile,
 a relation materialized inside a promise the scan forces for instance, resolves names in the first query's environment.

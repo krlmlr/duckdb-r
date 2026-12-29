@@ -31,12 +31,15 @@ The scan state is shared with the engine,
 so parameter binding can still scan that environment while an exported Arrow stream keeps the context alive after disconnect.
 It holds the environment that is open for lookups in an R list it preserves, not a pointer to the call that opened it,
 since R can leave that call's frame without unwinding it, and what is left behind then is a protected, stale environment.
+Only an R allocation that fails outside cpp11's protection leaves it,
+and the lookup then stays open in that environment for every later bind on the database that no call covers, until the database goes.
 A view over a data frame follows the frame, which is looked up again at each execution:
 `dbColumnInfo()` reports the columns the statement was prepared with,
 and `dbFetch()` returns those of the frame as it is when the statement runs.
 A relation from `rel_from_sql()` that reads such a view fails when it is materialized, where no lookup is open.
-An R error raised by the lookup, from a promise or an active binding, reaches the caller as "Invalid Error: std::exception",
-because the engine catches it as a C++ exception.
+An R error raised by the lookup, from a promise or an active binding, reaches the caller of a DBI query
+as "Invalid Error: std::exception", because the engine catches it as a C++ exception while it prepares or executes the statement.
+Through `rel_from_sql()` the R error itself arrives.
 An `RQueryResult` holds the context its statement ran on through a `shared_ptr`, taken at execute time,
 and so does the Arrow stream over it.
 A context holds its instance, which is the lifetime fact everything below turns on.

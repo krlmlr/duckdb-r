@@ -155,6 +155,8 @@ test_that("The environment scan declines off R's thread while a query on R's thr
   x <- data.frame(a = 1L)
   # Forced while `con` binds "FROM y", with the lookup open for the whole database.
   # A thread of its own then binds "FROM x", and must not look `x` up in R.
+  # Without the guard, R raises an error on that thread and the query reports
+  # "Invalid Error: std::exception" here; another platform may crash instead.
   off_r_thread <- NULL
   delayedAssign("y", {
     off_r_thread <- query_off_r_thread(con2, "FROM x")

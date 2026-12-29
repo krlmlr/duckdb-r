@@ -98,6 +98,8 @@ using namespace duckdb;
 // The lists of states destroyed off R's thread, where R must not be called:
 // the next state, built on R's thread, releases them.
 // A state goes with its database instance, which a stream read on another thread can be the last to hold.
+// Accepted: such a list, and the environment it may still hold, stays preserved
+// until the next database with an environment scan is created, or for the session if none is.
 static std::mutex orphaned_scan_slots_lock;
 static std::vector<SEXP> orphaned_scan_slots;
 
@@ -174,7 +176,8 @@ unique_ptr<TableRef> duckdb::EnvironmentScanReplacement(ClientContext &context, 
 	}
 
 	// Avoid garbage collection of data frame
-	SEXP node = Rf_cons(df, CDR(registered_dfs));
+	// Through cpp11, so that a failed allocation unwinds the scope that is open
+	SEXP node = cpp11::safe[Rf_cons](df, CDR(registered_dfs));
 	SETCDR(registered_dfs, node);
 
 	UNPROTECT(1);
