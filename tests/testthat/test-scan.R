@@ -127,6 +127,64 @@ test_that("Clearing a result releases its preparation environment", {
   expect_true(finalized)
 })
 
+test_that("A view over a data frame is queried from a function's frame (#3089)", {
+  con <- local_con(drv = duckdb(environment_scan = TRUE))
+
+  query <- function(sql, ...) {
+    x <- data.frame(value = 1L)
+    dbExecute(con, "CREATE OR REPLACE VIEW v AS SELECT * FROM x")
+    dbGetQuery(con, sql, ...)
+  }
+
+  expect_equal(query("SELECT * FROM v"), data.frame(value = 1L))
+  expect_equal(
+    query("SELECT * FROM v WHERE value = ?", params = list(1L)),
+    data.frame(value = 1L)
+  )
+  # Outside the function, no `x` is in scope
+  expect_error(
+    dbGetQuery(con, "SELECT * FROM v"),
+    "Table with name x does not exist"
+  )
+})
+
+test_that("A task binds a view over a data frame on R's thread only", {
+  con <- local_con(drv = duckdb(environment_scan = TRUE))
+
+  x <- data.frame(a = 2L)
+  dbExecute(con, "CREATE VIEW v AS SELECT * FROM x")
+  # pragma_table_info() binds the view's query again in a task
+  sql <- "SELECT count(*)::INTEGER AS n FROM v, pragma_table_info('v')"
+
+  # A thread of the engine's pool must not look `x` up in R: the scan declines there
+  out <- tryCatch(dbGetQuery(con, sql), error = conditionMessage)
+  if (is.character(out)) {
+    expect_match(out, "Table with name x does not exist", fixed = TRUE)
+  } else {
+    expect_equal(out, data.frame(n = 1L))
+  }
+
+  # With one thread, R's thread runs every task
+  dbExecute(con, "SET threads = 1")
+  expect_equal(dbGetQuery(con, sql), data.frame(n = 1L))
+})
+
+test_that("A result retains no environment without `environment_scan`", {
+  con <- local_con()
+  finalized <- FALSE
+  mark_finalized <- function(e) finalized <<- TRUE
+
+  res <- local({
+    reg.finalizer(environment(), mark_finalized)
+    dbSendQuery(con, "SELECT ?::INTEGER AS a")
+  })
+  withr::defer(dbClearResult(res))
+  gc()
+  gc()
+
+  expect_true(finalized)
+})
+
 test_that("Function hides data frame", {
   con <- local_con(drv = duckdb(environment_scan = TRUE))
 
