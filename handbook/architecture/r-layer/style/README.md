@@ -45,7 +45,7 @@ the offending argument in backticks,
 and what the caller actually passed rather than only what was wanted.
 It is raised with `abort()` and never with `stop()`:
 [`R/rlang.R`](/R/rlang.R)'s fallback passes `call. = FALSE`, and
-`.onLoad()` swaps in `rlang::abort()` where rlang is installed, which
+`.onLoad()` swaps in `rlang::abort()` where rlang is usable, which
 names the calling function instead — the treatment the `rethrow_`
 wrappers already give errors coming out of C++.
 Either way the message points at the user's call rather than at the
@@ -116,7 +116,12 @@ Each `@param` is a sentence — capitalised, ending in a full stop.
   newlines there, so the wording rules above are all it has.
   [`R/rlang.R`](/R/rlang.R) holds base fallbacks for the few rlang
   functions the package uses, swapped for the real ones at load
-  when rlang is installed.
+  when rlang is usable.
+  Usable means installed at 1.0.3 or later, the floor `Suggests` declares
+  and the first release whose `abort()` knows the `.trace_bottom` the rethrow passes.
+  A `Suggests` floor is advisory, so `has_rlang()` is the one place that decides it:
+  an older rlang counts as absent, and the package takes the base path,
+  where the `rethrow_` wrappers are the bare `rapi_*()` bindings and `rapi_error_base()` raises the engine's error.
 
 *To deepen: add the rules a review has enforced twice since.
 `warning()` is the other half of this page's message rules and is not

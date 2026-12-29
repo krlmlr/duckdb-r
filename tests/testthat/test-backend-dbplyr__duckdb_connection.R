@@ -251,7 +251,7 @@ test_that("custom lubridate functions translated correctly", {
 test_that("custom clock functions translated correctly", {
   skip_if_not_installed("dbplyr")
   skip_if_not_installed("clock")
-  skip_if_not_installed("rlang")
+  skip_if_not_installed("rlang", "1.0.3")
   skip_if_not_installed("cli")
   con <- local_con()
   translate <- function(...) dbplyr::translate_sql(..., con = con)

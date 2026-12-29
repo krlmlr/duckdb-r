@@ -21,7 +21,8 @@
     warn_if_dbplyr_too_old()
   })
 
-  if (requireNamespace("rlang", quietly = TRUE)) {
+  # `has_rlang()` is false for an rlang older than the floor too.
+  if (has_rlang()) {
     is_interactive <<- rlang::is_interactive
     abort <<- rlang::abort
     rapi_error <<- rapi_error_rlang
@@ -30,7 +31,7 @@
     arg_match <<- rlang::arg_match
   } else {
     rethrow_restore()
-    # `rapi_error` already is `rapi_error_base`, and without `try_fetch()` there is nothing to rethrow through --
+    # `rapi_error` already is `rapi_error_base`, and with the wrappers restored there is nothing to rethrow through --
     # the condition reaches the caller as the base half built it, fields and all.
   }
 

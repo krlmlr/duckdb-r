@@ -144,7 +144,8 @@ test_that("the rethrow leaves an S3 method frame to rlang, which names the gener
 test_that("the backtrace of a rethrown engine error ends at the call it names", {
   # The frame stays the bottom of the backtrace when only its call is handed to rlang.
   # The wrapper, the handler and the `rapi_*()` call below it stay hidden.
-  # `.trace_bottom` is what keeps it there, and rlang before 1.0.3 does not know it.
+  # `.trace_bottom` is what keeps it there.
+  # With an rlang older than 1.0.3 the package does not use rlang, so nothing is rethrown and the error carries no backtrace.
   skip_if_not_installed("rlang", "1.0.3")
   con <- local_con()
 
