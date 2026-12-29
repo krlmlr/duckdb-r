@@ -88,6 +88,10 @@ test_that("a wide DECIMAL reads as the engine casts it to DOUBLE", {
   )
   xmax <- .Machine$double.xmax
   denorm <- 2^-1074
+  # The nearest double to the last value, spelled so that R reads it exactly.
+  # R's own parser is not correctly rounded past 15 digits, and where `long double` is a double, as on macOS arm64,
+  # the literal 123456789012345678901234567890 and `as.numeric()` of that text land two doubles away.
+  nearest <- 7017705969039166 * 2^44
   expect_identical(
     res$x,
     c(
@@ -99,7 +103,7 @@ test_that("a wide DECIMAL reads as the engine casts it to DOUBLE", {
       -denorm,
       0,
       0,
-      123456789012345678901234567890
+      nearest
     )
   )
   expect_identical(res$x, res$d)
@@ -173,7 +177,8 @@ test_that("R values write into a wide DECIMAL", {
     "SELECT a, b, a::VARCHAR AS a_text, typeof(a) AS a_type, typeof(b) AS b_type FROM wide"
   )
   expect_identical(res$a, c(1.25, NA, -3, 7.5))
-  expect_identical(res$b, c(as.numeric(digits), NA, -0.5, 2))
+  # the nearest double to `digits`, which `as.numeric()` misses where `long double` is a double, as on macOS arm64
+  expect_identical(res$b, c(6086889645997405 * 2^104, NA, -0.5, 2))
   expect_identical(res$a_text, c("1.25", NA, "-3.00", "7.50"))
   expect_identical(unique(res$a_type), "DECIMAL(50,2)")
   expect_identical(unique(res$b_type), "DECIMAL(300,150)")
