@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # The helpers every series script shares, reading scripts/series-config.sh:
 # which commit vendors, what it vendors, where a walk starts. Sourced by the
-# scripts/series-*.sh and scripts/each-plan.sh; nothing here writes a ref.
+# scripts/series-*.sh and the each-plan action; nothing here writes a ref.
 # shellcheck source=series-config.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/series-config.sh"
 
@@ -243,6 +243,20 @@ series_release_branches() { # < series.yaml -> one branch per line
   /^    releases_from:/ { rf = val($2) }
   /^    stale:/ { st = val($2) }
   END { flush() }' | { grep -v '^main$' || true; } | sort -u -V
+}
+
+# The branch a series releases from, its row's `releases_from` in a
+# declaration, scripts/series.yaml, read on stdin, quotes and all read bare;
+# empty where no row names the series or its row declares none.
+# A forward `<S>-fwd` is read as `<S>`, whose row it shares.
+series_releases_from() { # <series> < series.yaml -> the branch, or empty
+  awk -v s="${1%-fwd}" '
+  function val(v) { gsub(/["'"'"']/, "", v); return v }
+  function flush() { if (ser == s && rf != "" && !done) { print rf; done = 1 } ser = ""; rf = "" }
+  /^  - / { flush() }
+  /^    series:/ { ser = val($2) }
+  /^    releases_from:/ { rf = val($2) }
+  END { flush() }'
 }
 
 # The GitHub repository a remote names, `owner/repo`, for `gh api`; empty for a
