@@ -262,8 +262,8 @@ test_that("The environment scan keeps no value that is not a data frame", {
   gc()
   gc()
   expect_equal(n_finalized, n)
-  # Printing the list fails if it holds the marker for an unbound name
-  expect_no_error(format(res@stmt_lst$registered_dfs))
+  # Only its head, which holds no value
+  expect_length(res@stmt_lst$registered_dfs, 1L)
   expect_equal(dbFetch(res), data.frame(a = 1))
 
   n <- 0L
@@ -274,6 +274,24 @@ test_that("The environment scan keeps no value that is not a data frame", {
   gc()
   expect_equal(n_finalized, n)
   expect_equal(rel_to_altrep(rel)$a, 1)
+})
+
+test_that("The environment scan keeps nothing for a name that is not bound", {
+  con <- local_con(drv = duckdb(environment_scan = TRUE))
+
+  # No variable carries the name of the file, which the engine reads itself
+  path <- withr::local_tempfile(fileext = ".csv")
+  writeLines(c("a", "1"), path)
+
+  res <- dbSendQuery(con, paste0("FROM '", path, "'"))
+  withr::defer(dbClearResult(res))
+  # Only the head of the list, which holds no value.
+  # The length shows on every version of R that nothing was linked.
+  # Only before R 4.5 does the lookup return R's marker for an unbound name,
+  # which made format() fail when it was linked, so format() shows nothing on R 4.5 and later.
+  expect_length(res@stmt_lst$registered_dfs, 1L)
+  expect_no_error(format(res@stmt_lst$registered_dfs))
+  expect_equal(dbFetch(res), data.frame(a = 1))
 })
 
 test_that("The environment scan evaluates an active binding once and keeps its value", {

@@ -172,14 +172,16 @@ unique_ptr<TableRef> duckdb::EnvironmentScanReplacement(ClientContext &context, 
 #endif
 
 	// A value that is not a data frame is declined and kept nowhere, and an unbound name never enters the R list.
-	// Rf_inherits() reads the class attribute and allocates nothing.
+	// Rf_inherits() only reads the class attribute, which allocates nothing for an ordinary character vector.
+	// Accepted: a class attribute that is an ALTREP vector may allocate when read,
+	// while a value that no binding holds, as an active binding returns it, is not yet protected.
 	if (!Rf_inherits(df, "data.frame")) {
 		return nullptr;
 	}
 
 	// The scan reads the frame through its address, so the list of the open scope keeps it alive from here on:
 	// rapi_prepare() hands that list to the statement and rapi_rel_from_sql() to the relation.
-	// The value needs no protection before that, since nothing allocates between the lookup and Rf_cons(),
+	// The value needs no protection before that, since nothing else allocates between the lookup and Rf_cons(),
 	// which protects its arguments while it allocates.
 	// Linked through cpp11, since a failed allocation must not long-jump past the engine's frames
 	// (handbook/architecture/glue/threading/README.md); a cpp11::sexp would allocate outside that protection.
