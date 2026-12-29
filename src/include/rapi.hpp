@@ -211,7 +211,10 @@ typedef cpp11::external_pointer<ConnWrapper, ConnDeleter> conn_eptr_t;
 // through ClientContext::RemovePreparedStatement(), which takes that same
 // non-recursive lock. A statement a finalizer frees is parked instead, inside
 // such a callback or not, and destroyed at the next entry point that is known
-// to hold nothing; dbClearResult() destroys its statement at once.
+// to hold nothing; dbClearResult() destroys its statement at once there.
+// R code also runs under a query with no such scope around it, called by an
+// extension or behind an Arrow stream, so an entry point reached while R's
+// thread executes a query is not known to hold nothing either (#3086).
 class RCallbackScope {
 public:
 	RCallbackScope();
@@ -228,7 +231,8 @@ public:
 	static void Defer(T object) {
 		Park(duckdb::make_uniq<Parked<T>>(std::move(object)));
 	}
-	//! Destroy everything parked so far, in the order it was parked; a no-op while Active()
+	//! Destroy everything parked so far, in the order it was parked;
+	//! a no-op while Active(), and while R's thread executes a query. Called on R's thread only.
 	static void Drain();
 
 	struct ParkedBase {

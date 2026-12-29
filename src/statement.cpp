@@ -60,7 +60,11 @@ void RCallbackScope::Park(duckdb::unique_ptr<ParkedBase> object) {
 // duckdb call that made the callback, which still holds the lock. Draining has
 // to wait for an entry point, where R is the caller and nothing is held.
 void RCallbackScope::Drain() {
-	if (Active()) {
+	// A query that R's thread executes holds the lock as well, and runs R code that no scope marks:
+	// a function of an extension, an Arrow stream backed by an R function.
+	// The interrupt handler's slot is taken for at least as long as such a query executes.
+	// A connection finalized or disconnected there drains at a later entry point (#3086).
+	if (Active() || ScopedInterruptHandler::IsActive()) {
 		return;
 	}
 	// Swap first: destroying a statement runs duckdb code, which may register
@@ -86,6 +90,10 @@ RStatement::~RStatement() {
 
 // A query result not run to its end ends its query on destruction, which takes the client context lock.
 // Parked in this order, the stream and the result go before the context they read.
+// Only a callback parks them, not a query that R's thread executes, unlike Drain():
+// every entry point that takes the interrupt handler calls EndOpenResults() first,
+// and a result ended there has let go of its context and takes no lock.
+// RArrowArrayStreamWrapper::Release() and rapi_release_arrow_result() rely on the same.
 RQueryResult::~RQueryResult() {
 	Untrack();
 	if (RCallbackScope::Active()) {
@@ -111,16 +119,10 @@ void RQueryResult::EndForAnotherStatement() {
 } // namespace duckdb
 
 [[cpp11::register]] void rapi_release(duckdb::stmt_eptr_t stmt) {
+	// Parked by its destructor like any other, and destroyed at once after those parked before it,
+	// unless R's thread may hold the lock: Drain() knows.
+	delete stmt.release();
 	RCallbackScope::Drain();
-
-	auto stmt_ptr = stmt.release();
-	if (stmt_ptr) {
-		// Released by R, which holds nothing unless a callback is running
-		if (!RCallbackScope::Active()) {
-			stmt_ptr->stmt.reset();
-		}
-		delete stmt_ptr;
-	}
 }
 
 // Every entry point that takes a statement asks this first: the pointer may have been released by dbClearResult().

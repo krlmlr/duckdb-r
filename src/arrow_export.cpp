@@ -384,6 +384,11 @@ int RArrowArrayStreamWrapper::GetNext(ArrowArrayStream *stream, ArrowArray *out)
 	if (wrapper->Invalidated()) {
 		return wrapper->ReportInvalidated();
 	}
+	// The fetch of a streamed result runs the query's tasks under the client context lock, on the thread that
+	// reads, with no entry point of the glue around it. A scan among them may run R code that no scope marks,
+	// an Arrow stream backed by an R function, on this thread or by asking R's thread, which then must not drain
+	// (#3086).
+	RCallbackScope callback_scope;
 	return wrapper->engine.stream.get_next(&wrapper->engine.stream, out);
 }
 

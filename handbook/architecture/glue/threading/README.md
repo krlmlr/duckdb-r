@@ -152,5 +152,33 @@ The bind of a data frame scan catches one from an ALTREP column with `R_tryCatch
 and rethrows it as an engine error, which reaches R as an ordinary one,
 as [`tests/testthat/test-relational.R`](/tests/testthat/test-relational.R) pins.
 
+**R code also runs under a query with none of these callbacks around it.**
+A function of an extension can call R, and so does an Arrow stream backed by an R function,
+which the scan pulls on R's thread whenever that thread runs the task.
+A finalizer parks a statement wherever it runs, so the rule above holds there too.
+What is parked is destroyed at a later entry point, and that one must hold nothing:
+`RCallbackScope::Drain()` in [`src/statement.cpp`](/src/statement.cpp) does nothing inside a callback,
+nor while the interrupt handler's slot is taken, which it is for at least as long as R's thread executes a query.
+The fetch of a streamed result runs the query's tasks with no entry point of the glue around it,
+so [`src/arrow_export.cpp`](/src/arrow_export.cpp) marks it like a callback, on whichever thread reads.
+Disconnecting drains as well, so that a parked object does not keep the database open,
+and the finalizer of a dropped connection is that same disconnect.
+Before the check it waited forever for the lock its own thread held
+([#3086](https://github.com/duckdb/duckdb-r/issues/3086)).
+A connection finalized or disconnected under a query now leaves what is parked to the next entry point that drains.
+Nothing drains when the query ends.
+Preparing, binding, executing or releasing a statement drains, and so do a disconnect, a shutdown,
+and every entry point that ends the open results of its connection;
+starting a database, connecting, and building a relation do not.
+A parked statement does not keep its database open, and a parked result does, with its client context.
+[`tests/testthat/test-shutdown.R`](/tests/testthat/test-shutdown.R) pins that none of these waits,
+and that a result parked under a fetch keeps its file locked until the next such entry point.
+Two cases stay open, by reading the code only.
+An entry point that binds without taking the interrupt handler, `rapi_rel_from_table_function()` among them,
+is not covered, and only code outside the package could run R under it.
+The check and the drain are not one step across threads:
+R's thread can pass the check just before another thread starts to fetch a streamed result,
+and then waits for that fetch, forever if the fetch in turn asks R's thread to run R code.
+
 *To deepen: name the scan's remaining task-thread reads per call site,
 as #2583's audit settles each.*

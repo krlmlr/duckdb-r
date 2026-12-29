@@ -50,6 +50,12 @@ or teach `scripts/flavor.patch` the rename.
 A subprocess takes the name as an argument and resolves it with `asNamespace()`,
 the way `test-shutdown.R` and `test-signal.R` do;
 attaching the package by name inside one cannot work on a flavored build.
+`asNamespace()` there finds the installed package, not the sources a `load_all()` session runs.
+`run_under_query()` in [`tests/testthat/helper-under-query.R`](/tests/testthat/helper-under-query.R) closes that gap for its tests:
+where the parent's namespace is a development load, the subprocess first calls `pkgload::load_all()` on the same source directory,
+with `compile = FALSE`, so that it loads the library the parent built and writes nothing into the tree,
+and then resolves the name the same way.
+pkgload is in `Suggests` for that call, which `R CMD check` would otherwise report as an undeclared use in the tests.
 The scan covers what ships;
 `handbook/` is outside it and is written for the mainline flavor
 ([`branches/flavors/`](/handbook/branches/flavors/README.md)).

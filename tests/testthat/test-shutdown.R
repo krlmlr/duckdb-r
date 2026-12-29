@@ -75,3 +75,63 @@ test_that("disconnect releases a result parked during an R callback (#2934)", {
     list(db_path = db_path, pkg = pkg)
   ))
 })
+
+test_that("a connection finalized while R code runs under a query does not wait for the lock (#3086)", {
+  # An abandoned statement of the executing connection is parked by its finalizer.
+  # The finalizer of the other connection disconnects, which destroyed what was parked,
+  # under the client context lock that the query holds on the same thread.
+  out <- run_under_query(function(holder) {
+    holder$res <- NULL
+    gc()
+    holder$other_res <- NULL
+    holder$other <- NULL
+    gc()
+  })
+
+  expect_true(out$under_query)
+  expect_equal(out$x, 1:3)
+  expect_false(out$locked_after_entry)
+})
+
+test_that("a connection finalized while a streamed result is fetched does not wait for the lock (#3086)", {
+  out <- run_under_query(streamed = TRUE, function(holder) {
+    holder$res <- NULL
+    gc()
+    holder$other_res <- NULL
+    holder$other <- NULL
+    gc()
+  })
+
+  expect_true(out$under_query)
+  expect_true(out$submitted_before_pull)
+  expect_equal(out$x, 1:3)
+  expect_false(out$locked_after_entry)
+})
+
+test_that("a result cleared and a connection closed while R code runs under a query do not wait (#3086)", {
+  # Pins only that neither call waits: the Arrow result of the closed connection is still held,
+  # and keeps its database open, so there is no release to assert.
+  out <- run_under_query(function(holder) {
+    DBI::dbClearResult(holder$res)
+    DBI::dbDisconnect(holder$other, shutdown = TRUE)
+  })
+
+  expect_true(out$under_query)
+  expect_equal(out$x, 1:3)
+})
+
+test_that("a result parked under a fetch keeps its database open until the next entry point (#3086)", {
+  # The Arrow result is finalized inside the fetch, which parks it with its client context.
+  # Its connection and database are closed there too, and neither call drains.
+  out <- run_under_query(streamed = TRUE, function(holder) {
+    holder$res <- NULL
+    holder$other_res <- NULL
+    gc()
+    DBI::dbDisconnect(holder$other, shutdown = TRUE)
+  })
+
+  expect_true(out$under_query)
+  expect_equal(out$x, 1:3)
+  expect_true(out$locked_after_query)
+  expect_false(out$locked_after_entry)
+})
