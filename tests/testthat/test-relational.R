@@ -1277,7 +1277,9 @@ test_that("rel aggregate with groups and aggregate function works", {
 })
 
 test_that("Window sum expression function test works", {
-  #   select j, i, sum(i) over (partition by j) from a order by 1,2
+  con <- local_con()
+
+  #   select a, sum(a) over (partition by b) as window_result from a order by 2, 1
   rel_a <- rel_from_df(
     con,
     data.frame(a = c(1:8), b = c(1, 1, 2, 2, 3, 3, 4, 4))
@@ -1286,9 +1288,11 @@ test_that("Window sum expression function test works", {
   aggrs <- expr_window(sum_func, partitions = list(expr_reference("b")))
   expr_set_alias(aggrs, "window_result")
   window_proj <- rel_project(rel_a, list(expr_reference("a"), aggrs))
+  # The rows of a partition tie on the window result, and the engine may
+  # return ties in any order, so `a` breaks them.
   order_over_window <- rel_order(
     window_proj,
-    list(expr_reference("window_result"))
+    list(expr_reference("window_result"), expr_reference("a"))
   )
   res <- rel_to_altrep(order_over_window)
   expected_result <- data.frame(
