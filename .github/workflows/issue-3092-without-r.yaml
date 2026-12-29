@@ -54,7 +54,7 @@ jobs:
           ref: ${{ matrix.sha }}
           path: duckdb
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: .ccache
           key: issue-3092-without-r-${{ matrix.name }}
@@ -85,10 +85,13 @@ jobs:
         run: |
           export SUMMARY="$GITHUB_STEP_SUMMARY"
           mkdir official && cd official
-          if [ "$RUNNER_OS" = Windows ]; then p='duckdb_cli-windows-amd64.zip'; else p='duckdb_cli-linux-amd64.zip'; fi
-          gh release download v2.0.1 --repo duckdb/duckdb --pattern "$p" || gh release view v2.0.1 --repo duckdb/duckdb --json assets --jq '.assets[].name'
-          unzip -q "$p" && cd ..
-          bash repro/.github/issue-3092/run.sh "official CLI" "official/duckdb$EXE" repro/.github/issue-3092/roaring.sql 100
+          if [ "$RUNNER_OS" = Windows ]; then p=duckdb-cli-windows-amd64.zip; else p=duckdb-cli-linux-amd64.tar.gz; fi
+          gh release download v2.0.1 --repo duckdb/duckdb --pattern "$p"
+          case "$p" in *.zip) unzip -q "$p" ;; *) tar xzf "$p" ;; esac
+          cd ..; find official -type f
+          cp "$(find official -type f -name "duckdb$EXE" | head -1)" "official-cli$EXE"
+          "./official-cli$EXE" -csv -c "PRAGMA version; PRAGMA platform"
+          bash repro/.github/issue-3092/run.sh "official CLI, roaring.sql" "./official-cli$EXE" repro/.github/issue-3092/roaring.sql 100
 
       - name: Build the unchanged engine
         run: |
