@@ -701,6 +701,9 @@ bool constant_expression_is_not_null(duckdb::expr_extptr_t expr) {
 	// to wrap the query in a CTE that bakes in the data frame pointer, so
 	// subsequent binds (e.g. during materialization) do not need to look up
 	// the data frame from the environment again.
+	// That holds for a data frame the query names itself. One behind a view
+	// is looked up again whenever the view is bound, and no scope is active
+	// when the relation is materialized: such a relation fails there.
 	EnvironmentScanScope environment_scope(con->db->environment_scan, env, con->convert_opts);
 
 	auto rel = con->conn->RelationFromQuery(sql);

@@ -80,6 +80,9 @@ driver_registry <- new.env(parent = emptyenv())
 #'   see the \sQuote{Database instances and driver reuse} section.
 #' @param environment_scan Set to `TRUE` to treat data frames from the calling environment as tables.
 #'   If a database table with the same name exists, it takes precedence.
+#'   The calling environment is that of the call that sends the query, such as [DBI::dbSendQuery()] or [DBI::dbGetQuery()].
+#'   A result keeps that environment alive until it is cleared with [DBI::dbClearResult()],
+#'   and [DBI::dbBind()] looks data frames up there, not in the environment it is called from.
 #'   The default of this setting may change in a future version.
 #'
 #' @return `duckdb()` returns an object of class [duckdb_driver-class].
