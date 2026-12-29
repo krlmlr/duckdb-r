@@ -18,8 +18,7 @@ cpp_format_command = 'clang-format -style=file'
 extensions = ['.cpp', '.c', '.hpp', '.h', '.cc', '.hh', '.test', '.test_slow', '.test_coverage', '.benchmark']
 formatted_directories = ['src']
 ignored_files = []
-ignored_directories = [os.path.join('src', 'duckdb'),
-                       os.path.join('inst', 'include', 'cpp11')]
+ignored_directories = [os.path.join('src', 'duckdb')]
 format_all = False
 check_only = True
 confirm = True
@@ -223,14 +222,20 @@ def get_formatted_text(f, full_path, directory, ext):
         return ''.join(header + lines)
     proc_command = format_commands[ext].split(' ') + [full_path]
     proc = subprocess.Popen(proc_command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    new_text = proc.stdout.read().decode('utf8')
-    stderr = proc.stderr.read().decode('utf8')
-    if len(stderr) > 0:
+    stdout, stderr = proc.communicate()
+    new_text = stdout.decode('utf8')
+    stderr = stderr.decode('utf8')
+    if len(stderr) > 0 or proc.returncode != 0:
         print(os.getcwd())
-        print("Failed to format file " + full_path)
+        print("Failed to format file " + full_path + " (exit status " + str(proc.returncode) + ")")
         print(' '.join(proc_command))
         print(stderr)
         exit(1)
+    # Skip a file clang-format printed nothing for after a zero exit, one `.clang-format-ignore` lists:
+    # clang-format >= 18 honours that file for named files and exits 0 without output.
+    # Why: handbook/architecture/glue/conventions/README.md.
+    if not new_text and os.path.getsize(full_path) > 0:
+        return None
     new_text = new_text.replace('\r', '')
     new_text = re.sub(r'\n*$', '', new_text)
     return new_text + '\n'
@@ -242,6 +247,8 @@ def format_file(f, full_path, directory, ext):
     old_lines = old_text.split('\n')
 
     new_text = get_formatted_text(f, full_path, directory, ext)
+    if new_text is None:
+        return
     if check_only:
         new_lines = new_text.split('\n')
         old_lines = [x for x in old_lines if '...' not in x]
