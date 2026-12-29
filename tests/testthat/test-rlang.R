@@ -39,10 +39,7 @@ test_that("loading beside an rlang older than the minimum takes the base path", 
   skip_if_not_installed("callr")
   pkg <- get_package_name()
   # The subprocess loads the installed package, which under `load_all()` is not the code under test.
-  skip_if(
-    !is.null(asNamespace(pkg)[[".__DEVTOOLS__"]]),
-    "needs the installed package"
-  )
+  skip_if(pkgload::is_dev_package(pkg), "needs the installed package")
 
   # A stand-in for an old rlang: it carries the version and the functions `.onLoad()` would swap in.
   # A real one cannot be installed here, and the version is all the decision reads.
@@ -93,7 +90,9 @@ test_that("loading beside an rlang older than the minimum takes the base path", 
       )
     },
     args = list(pkg = pkg),
-    libpath = c(lib, .libPaths())
+    # The library this process loaded the package from comes right after the stand-in,
+    # so the subprocess loads the copy under test.
+    libpath = c(lib, dirname(getNamespaceInfo(pkg, "path")), .libPaths())
   )
 
   expect_equal(out$rlang, "1.0.2")

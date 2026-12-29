@@ -22,7 +22,7 @@ rlang_version <- function() {
 # `.onLoad()` asks this once, for the fallbacks below and for the rethrow of engine errors.
 # A `Suggests` floor is advisory, so nothing stops an older rlang from being installed.
 # An rlang older than the floor counts as absent, and the package takes the base path below as if rlang were not installed.
-# The dbplyr backend calls `rlang::` directly and does not ask: it runs only beside dbplyr, which needs a newer rlang.
+# The dbplyr backend calls `rlang::` directly and does not ask: it runs only beside dbplyr, and a supported dbplyr needs a newer rlang.
 has_rlang <- function() {
   version <- rlang_version()
   !is.null(version) && version >= rlang_min_version()

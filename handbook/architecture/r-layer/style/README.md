@@ -122,7 +122,7 @@ Each `@param` is a sentence — capitalised, ending in a full stop.
   A `Suggests` floor is advisory, so `has_rlang()` decides it at load for errors, messages and argument checks:
   an older rlang counts as absent, and the package takes the base path,
   where the `rethrow_` wrappers are the bare `rapi_*()` bindings and `rapi_error_base()` raises the engine's error.
-  The dbplyr backend is outside that decision and calls `rlang::` directly, since it runs only beside dbplyr, which needs a newer rlang.
+  The dbplyr backend is outside that decision and calls `rlang::` directly, since it runs only beside dbplyr, and a supported dbplyr needs a newer rlang.
 
 *To deepen: add the rules a review has enforced twice since.
 `warning()` is the other half of this page's message rules and is not
