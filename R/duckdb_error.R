@@ -33,7 +33,7 @@
 #' an error raised before the engine is reached, by an R-level check or by a failing callback,
 #' is an ordinary error with none of these fields.
 #'
-#' Errors are formatted with bullets when rlang is installed;
+#' Errors are formatted with bullets when rlang 1.0.3 or later is installed;
 #' without it the message is a single line, and the class and the fields are the same.
 #'
 #' @examplesIf simulate_duckdb()$env$examples_enabled()
