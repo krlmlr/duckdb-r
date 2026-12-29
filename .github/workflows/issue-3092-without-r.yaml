@@ -107,75 +107,13 @@ jobs:
 
       - name: Look at the crash
         run: |
-          (objdump -p red.exe | grep 'DLL Name\|SizeOfStack') || true
-          for a in "-version" "-c 'SELECT 1'" "-csv -c 'SELECT 1'"; do eval "./red.exe $a" || echo "$a: exit $?"; done
-          echo 'SELECT 1;' | ./red.exe -csv || echo "stdin: exit $?"
-          which gdb || true
-          gdb -batch -ex run -ex 'bt 25' -ex 'info registers rip rsp' -ex 'x/6i $pc' --args ./red.exe -csv -c "SELECT 1" 2>&1 | tail -60 || true
-
-      - name: Apply the fix and rebuild
-        run: |
-          grep -n 'bool last_bit_set' duckdb/src/include/duckdb/storage/compression/roaring/roaring.hpp
-          patch -d duckdb -p3 < repro/.github/issue-3092/0136.patch
-          git -C duckdb diff --stat
-          ninja -C build shell > ninja2.log || { tail -60 ninja2.log; exit 1; }
-          cat ninja2.log | tail -8
-          cp "build/duckdb$EXE" "green$EXE"
-
-      - name: Apply the reader's tolerance on top and rebuild
-        run: |
-          patch -d duckdb -p1 < repro/.github/issue-3092/reader.patch
-          ninja -C build shell > ninja3.log || { tail -60 ninja3.log; exit 1; }
-          cp "build/duckdb$EXE" "tolerant$EXE"
-
-      - name: "Writing"
-        run: |
-          export SUMMARY="$PWD/verdicts.txt"
-          s=repro/.github/issue-3092
-          "./red$EXE" -csv -c "PRAGMA version; PRAGMA platform"
-          for b in red green; do
-            bash $s/run.sh "$b" "./$b$EXE" 100 "$PWD/$b-named.duckdb"
-            SHORT=1 bash $s/run.sh "$b, short table name" "./$b$EXE" 50 "$PWD/$b-short.duckdb"
-            if [ "$RUNNER_OS" = Linux ]; then
-              SHORT=1 TUNABLES=glibc.malloc.perturb=207:glibc.malloc.tcache_count=0 \
-                bash $s/run.sh "$b, short table name, malloc fills with 0x30" "./$b$EXE" 20 "$PWD/$b-malloc.duckdb"
-            fi
-          done
-          for f in red-*.duckdb green-*.duckdb; do [ ! -e "$f" ] || { ls -l "$f"; sha256sum "$f"; }; done
-
-      - name: "Reading"
-        run: |
-          s=repro/.github/issue-3092
-          if [ -e $s/affected.duckdb.gz ]; then gzip -dc $s/affected.duckdb.gz > affected.duckdb; else cp red-named.duckdb affected.duckdb; fi
-          sha256sum affected.duckdb
-          for b in cli-2.0.0 cli-2.0.1 red green tolerant; do
-            echo "READ $b: $("./$b$EXE" -csv -noheader -c "SELECT library_version || ' ' || source_id FROM pragma_version()")"
-            "./$b$EXE" -csv -readonly affected.duckdb < $s/read.sql || echo "exit status $?"
-            cp affected.duckdb u.duckdb; "./$b$EXE" -csv u.duckdb < $s/update.sql || echo "exit status $?"
-            "./$b$EXE" -csv -readonly u.duckdb < $s/read.sql || echo "exit status $?"
-          done
-          # Three runs claimed, one written: an uncompressed run container.
-          [ "$RUNNER_OS" = Linux ] || exit 0
-          for v in 252 253; do
-            rm -f w.duckdb*
-            GLIBC_TUNABLES=glibc.malloc.perturb=$v:glibc.malloc.tcache_count=0 ./red -csv < $s/uncompressed-write.sql
-            for b in cli-2.0.0 cli-2.0.1 red green tolerant; do
-              echo "UNCOMPRESSED flag byte $((v ^ 255)), read by $b"; "./$b" -csv -readonly w.duckdb < $s/uncompressed-read.sql || true
-            done
-          done
-
-      - name: Verdict
-        run: |
-          cat verdicts.txt >> "$GITHUB_STEP_SUMMARY"
-          grep -q "^VERDICT red.*read FAULT [0-9]*; update FAULT" verdicts.txt || [ "$RUNNER_OS" = Windows ]
-          grep -qx "VERDICT green, 100 runs: write OK 100; read OK 100; update OK 100;" verdicts.txt
+          printf 'set pagination off\nrun -version\nbt 25\ninfo registers\nx/6i $pc\n' > g.gdb
+          timeout 300 /c/mingw64/bin/gdb -batch -x g.gdb ./red.exe 2>&1 | tail -70 || true
+          "$CXX" -std=c++17 -O2 -Iduckdb/src/include repro/.github/issue-3092/runsql.cpp build/src/libduckdb.dll -o runsql.exe || ls build/src
+          cp build/src/libduckdb.dll .
+          echo "SELECT version();" | ./runsql.exe || echo "exit $?"
 
       - name: Keep the CLIs
         run: |
-          mkdir keep && cp "red$EXE" "green$EXE" "tolerant$EXE" keep/
+          mkdir keep && cp "red$EXE" keep/
           [ "$RUNNER_OS" = Windows ] || strip keep/*
-      - uses: actions/upload-artifact@v6
-        with:
-          name: cli ${{ matrix.name }}
-          path: keep
-          retention-days: 7
