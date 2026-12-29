@@ -24,7 +24,7 @@ for ((i = 1; i <= runs; i++)); do
   cp t.duckdb a.duckdb
   "$duckdb" -csv -readonly t.duckdb < "$here/read.sql" > out 2>&1; verdict read $?
   if [ -n "$keep" ] && [ "$last" != OK ] && [ ! -e "$keep" ]; then cp t.duckdb "$keep"; fi
-  "$duckdb" -csv a.duckdb < "$here/append.sql" > out 2>&1; verdict append $?
+  "$duckdb" -csv a.duckdb < "$here/${3/write/append}" > out 2>&1; verdict append $?
 done
 line="VERDICT $label, $runs runs:"
 for p in write read append; do line="$line $p"; for v in FAULT WRONG OK OTHER; do [ -n "${n[$p-$v]}" ] && line="$line $v ${n[$p-$v]}"; done; line="$line;"; done

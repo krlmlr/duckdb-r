@@ -32,7 +32,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux v2.0.1, os: ubuntu-24.04, sha: 8d78114e90a53823803660bf821f6073ac87da8c, describe: v2.0.1 }
+          - { name: windows v2.0.1, os: windows-2022, sha: 8d78114e90a53823803660bf821f6073ac87da8c, describe: v2.0.1 }
     defaults:
       run:
         shell: bash
@@ -117,31 +117,6 @@ jobs:
           o=$(find build -name 'ub_duckdb_storage_compression_roaring.cpp.o*' | head -1)
           "./red$EXE" -csv -c "PRAGMA version; PRAGMA platform; SELECT name, value FROM duckdb_settings() WHERE name LIKE '%storage%'"
           (cat $s/write.sql; echo "SELECT column_name, segment_type, compression, start, count FROM pragma_storage_info('t');") | "./red$EXE" -csv; ls -l t.duckdb; rm t.duckdb
-          which gdb || sudo apt-get install -y -q gdb > /dev/null
-          cat > g.gdb <<'G'
-          set pagination off
-          set breakpoint pending on
-          break duckdb::roaring::RoaringAnalyzeState::RoaringAnalyzeState
-          commands
-          silent
-          printf "ctor this=%p flag byte=%d\n", $rdi, *(unsigned char*)($rdi+38)
-          cont
-          end
-          break duckdb::roaring::RoaringAnalyzeState::FlushContainer
-          commands
-          silent
-          printf "flush one=%d zero=%d runs=%d count=%d\n", *(unsigned short*)($rdi+32), *(unsigned short*)($rdi+34), *(unsigned short*)($rdi+36), *(unsigned short*)($rdi+40)
-          cont
-          end
-          run -csv < $F
-          G
-          s=$PWD/repro/.github/issue-3092
-          for f in $s/write.sql $s/write-filled.sql $s/try/col.sql; do for t in "" glibc.malloc.perturb=207:glibc.malloc.tcache_count=0; do
-            echo "=== $(basename $f) [$t]"; rm -f t.duckdb*
-            sed "s|\$F|$f|" g.gdb > g1.gdb
-            GLIBC_TUNABLES=$t gdb -batch -x g1.gdb ./red 2>&1 | grep -a '^ctor\|^flush\|Error' | sed 's/this=[^ ]*//' | uniq -c | head -12 || true
-            ./red -csv -readonly t.duckdb < $s/read.sql || true
-          done; done
           for b in red green; do
             bash $s/run.sh "$b, plain heap" "./$b$EXE" write.sql 50 "$PWD/$b-plain.duckdb"
             bash $s/run.sh "$b, 0x30 left in freed blocks" "./$b$EXE" write-filled.sql 50 "$PWD/$b-filled.duckdb"
