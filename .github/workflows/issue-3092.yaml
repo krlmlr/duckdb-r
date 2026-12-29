@@ -206,7 +206,7 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           mkdir tests && cp "$GITHUB_WORKSPACE/tests/testthat/test-roaring.R" tests/
-          Rscript -e 'install.packages(c("DBI", "duckdb", "testthat", "withr"), type = "binary"); stopifnot(packageVersion("duckdb") == "2.0.1")'
+          Rscript -e 'install.packages(c("DBI", "duckdb", "testthat", "withr"), type = "binary", repos = "https://cloud.r-project.org"); stopifnot(packageVersion("duckdb") == "2.0.1")'
           Rscript -e 'library(testthat); library(DBI); library(duckdb); test_file("tests/test-roaring.R", reporter = "summary")' > red-test.log 2>&1 || true
           grep -v "extensions\|ecrets\|temporary directory\|R session ends\|duckdb_storage\|Rtmp" red-test.log | tail -30
           grep -q "Corrupted Roaring segment: invalid run bounds or ordering" red-test.log
