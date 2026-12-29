@@ -194,7 +194,9 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          sparse-checkout: tests/testthat
+          sparse-checkout: |
+            tests/testthat
+            .github/issue-3092
 
       - uses: r-lib/actions/setup-r@v2
         with:
@@ -205,6 +207,12 @@ jobs:
         shell: bash
         run: |
           cd "$RUNNER_TEMP"
+          Rscript -e 'install.packages(c("DBI", "duckdb", "testthat", "withr"), type = "binary", repos = "https://cloud.r-project.org")'
+          # The statements of the fuzz iteration that fails, for the record.
+          mkdir fuzz
+          Rscript "$GITHUB_WORKSPACE/.github/issue-3092/repro.R" --fuzz "$RUNNER_TEMP/fuzz" 60 > fuzz.log 2>&1 || true
+          grep "Corrupted\|fuzz iterations" fuzz.log || true
+          cat fuzz/fuzz-last-iteration.sql || true
           mkdir tests && cp "$GITHUB_WORKSPACE/tests/testthat/test-roaring.R" tests/
           Rscript -e 'install.packages(c("DBI", "duckdb", "testthat", "withr"), type = "binary", repos = "https://cloud.r-project.org"); stopifnot(packageVersion("duckdb") == "2.0.1")'
           Rscript -e 'library(testthat); library(DBI); library(duckdb); test_file("tests/test-roaring.R", reporter = "summary")' > red-test.log 2>&1 || true
