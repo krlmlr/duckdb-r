@@ -33,7 +33,6 @@ jobs:
       matrix:
         include:
           - { name: linux v2.0.1, os: ubuntu-24.04, sha: 8d78114e90a53823803660bf821f6073ac87da8c, describe: v2.0.1 }
-          - { name: windows v2.0.1, os: windows-2022, sha: 8d78114e90a53823803660bf821f6073ac87da8c, describe: v2.0.1 }
     defaults:
       run:
         shell: bash
@@ -118,17 +117,33 @@ jobs:
           o=$(find build -name 'ub_duckdb_storage_compression_roaring.cpp.o*' | head -1)
           "./red$EXE" -csv -c "PRAGMA version; PRAGMA platform; SELECT name, value FROM duckdb_settings() WHERE name LIKE '%storage%'"
           (cat $s/write.sql; echo "SELECT column_name, segment_type, compression, start, count FROM pragma_storage_info('t');") | "./red$EXE" -csv; ls -l t.duckdb; rm t.duckdb
-          for b in red green; do
-            bash $s/run.sh "$b, plain heap" "./$b$EXE" write.sql 50 "$PWD/$b-plain.duckdb"
-            bash $s/run.sh "$b, 0x30 left in freed blocks" "./$b$EXE" write-filled.sql 50 "$PWD/$b-filled.duckdb"
-            if [ "$RUNNER_OS" = Linux ]; then
-              for v in 207 253 1; do
-                TUNABLES=glibc.malloc.perturb=$v:glibc.malloc.tcache_count=0 \
-                  bash $s/run.sh "$b, malloc fills with $((v ^ 255))" "./$b$EXE" write.sql 10 "$PWD/$b-$v.duckdb"
-              done
-            fi
-          done
-          for f in red-*.duckdb green-*.duckdb; do [ -e "$f" ] || continue; ls -l "$f"; sha256sum "$f"; echo "BASE64 $f"; gzip -9nc "$f" | base64 -w 200; echo END; done
+          which gdb || sudo apt-get install -y -q gdb > /dev/null
+          objdump -d --no-show-raw-insn -C "$o" | awk '/>:$/ {f=$0} /sete/ {getline n; if (n ~ /or /) print f, "|", $0, "|", n}' | sort | uniq -c | head -30
+          nm -C red | grep 'RoaringInitAnalyze\|RoaringAnalyzeState::' | head
+          cat > g.gdb <<'G'
+          set pagination off
+          set breakpoint pending on
+          break duckdb::roaring::RoaringInitAnalyze
+          commands
+          silent
+          finish
+          end
+          break duckdb::roaring::RoaringAnalyzeState::RoaringAnalyzeState
+          commands
+          silent
+          printf "ctor this=%p flag byte=%d\n", $rdi, *(unsigned char*)($rdi+38)
+          x/220xb $rdi
+          bt 4
+          cont
+          end
+          run -csv < repro/.github/issue-3092/write.sql
+          cont
+          cont
+          cont
+          cont
+          G
+          for t in glibc.malloc.perturb=207 glibc.malloc.perturb=207:glibc.malloc.tcache_count=0; do
+          rm -f t.duckdb; GLIBC_TUNABLES=$t gdb -batch -x g.gdb ./red 2>&1 | grep -v '^\[' | head -90; done
 
       - name: Keep the CLIs
         run: |
