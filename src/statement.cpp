@@ -459,29 +459,33 @@ static SEXP rapi_execute_impl(RStatement *stmt, const duckdb::ConvertOpts &conve
 		EndOpenResults(*context);
 	}
 	ScopedInterruptHandler signal_handler(context);
-	// Views and parameterized statements can bind again during Submit/Execute. Use the
-	// original caller's environment and connection options, including for a later dbBind().
-	// A fresh list protects frames only until the bound scans take ownership, so repeated
-	// executions do not retain every previously resolved data frame.
-	EnvironmentScanScope environment_scope(stmt->environment_scan, stmt->env, stmt->env_convert_opts);
-
 	// A streamed result is submitted, and runs as it is read. Whether it streams is decided by the statement as
 	// written, because a prepared execution reports the EXECUTE that runs it, as the engine's own ADBC driver does
 	// (ExecuteArrow() in the vendored src/common/adbc/adbc.cpp).
 	duckdb::unique_ptr<QueryResult> generic_result;
 	bool streamed = false;
-	if (allow_stream_result) {
-		generic_result = stmt->stmt->Submit(stmt->parameters);
-		if (!generic_result->HasError()) {
-			// A reader that may stop early: a SELECT that writes is completed rather than streamed, since a stream
-			// abandoned before its end is rolled back, with the transaction it runs in.
-			streamed = StreamsByDefault(statement_type, *generic_result, /* reads_to_the_end = */ false);
-			if (!streamed) {
-				generic_result->Complete();
+	{
+		// Views and parameterized statements can bind again during Submit/Execute. Use the
+		// original caller's environment and connection options, including for a later dbBind().
+		// A fresh list protects frames only until the bound scans take ownership, so repeated
+		// executions do not retain every previously resolved data frame.
+		// The scope ends with the engine calls: the shared state points at it,
+		// and converting the result calls R, which can leave this frame without unwinding it.
+		EnvironmentScanScope environment_scope(stmt->environment_scan, stmt->env, stmt->env_convert_opts);
+
+		if (allow_stream_result) {
+			generic_result = stmt->stmt->Submit(stmt->parameters);
+			if (!generic_result->HasError()) {
+				// A reader that may stop early: a SELECT that writes is completed rather than streamed, since a
+				// stream abandoned before its end is rolled back, with the transaction it runs in.
+				streamed = StreamsByDefault(statement_type, *generic_result, /* reads_to_the_end = */ false);
+				if (!streamed) {
+					generic_result->Complete();
+				}
 			}
+		} else {
+			generic_result = stmt->stmt->Execute(stmt->parameters);
 		}
-	} else {
-		generic_result = stmt->stmt->Execute(stmt->parameters);
 	}
 
 	signal_handler.HandleInterrupt();
