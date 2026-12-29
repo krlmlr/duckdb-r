@@ -99,7 +99,7 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > cmake.log || { tail -40 cmake.log; exit 1; }
           ninja -C build shell > ninja.log || { tail -60 ninja.log; exit 1; }
           tail -1 ninja.log; ccache -s
-          ninja -C build -t commands shell | grep "ub_duckdb_storage_compression_roaring.cpp.o" | head -1 | grep -o " -[Ofg][^ ]*" | tr "\n" " "; echo
+          ninja -C build -t commands shell | grep "ub_duckdb_storage_compression_roaring.cpp.o" | grep -o " -[Ofg][^ ]*" | tr "\n" " " || true; echo
           cp "build/duckdb$EXE" "red$EXE"
 
       - name: Apply the fix and rebuild
