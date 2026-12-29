@@ -116,11 +116,31 @@ namespace duckdb {
 
 typedef unordered_map<std::string, cpp11::list> arrow_scans_t;
 
-class EnvironmentScanScope;
-
+// What the active EnvironmentScanScope installed, for EnvironmentScanReplacement().
 // Shared with the engine so a stream can keep scans usable after disconnect.
+// Held by value and in an R list this object preserves, never as a pointer to the scope:
+// R can leave the scope's frame without unwinding it, and what stays behind is then a
+// stale environment that is still protected.
+// Per database: a bind on any of its connections sees the scope that is active.
+// Handbook: handbook/architecture/glue/threading/README.md
 struct EnvironmentScanState {
-	EnvironmentScanScope *active = nullptr;
+	EnvironmentScanState();
+	~EnvironmentScanState();
+	EnvironmentScanState(const EnvironmentScanState &) = delete;
+	EnvironmentScanState &operator=(const EnvironmentScanState &) = delete;
+
+	SEXP Environment() const {
+		return VECTOR_ELT(slot, 0);
+	}
+	// A pairlist whose head is a dummy node
+	SEXP RegisteredDataFrames() const {
+		return VECTOR_ELT(slot, 1);
+	}
+
+	// list(environment, registered data frames), written on R's thread only
+	SEXP slot;
+	bool experimental = false;
+	bool map_list_of = false;
 };
 
 struct DBWrapper {
@@ -136,18 +156,32 @@ struct DBWrapper {
 class EnvironmentScanScope {
 public:
 	EnvironmentScanScope(const std::shared_ptr<EnvironmentScanState> &state_p, SEXP env_p,
-	                     const ConvertOpts &convert_opts_p)
-	    : state(state_p), convert_opts(convert_opts_p), env(state ? env_p : R_NilValue) {
-		if (state) {
-			registered_dfs = cpp11::safe[Rf_cons](R_NilValue, R_NilValue);
-			previous = state->active;
-			state->active = this;
+	                     const ConvertOpts &convert_opts)
+	    : state(state_p), env(state ? env_p : R_NilValue) {
+		if (!state) {
+			return;
 		}
+		// Everything that allocates comes first, so that the state changes as a whole or not at all
+		registered_dfs = cpp11::safe[Rf_cons](R_NilValue, R_NilValue);
+		previous_env = state->Environment();
+		previous_dfs = state->RegisteredDataFrames();
+		previous_experimental = state->experimental;
+		previous_map_list_of = state->map_list_of;
+
+		SET_VECTOR_ELT(state->slot, 0, env);
+		SET_VECTOR_ELT(state->slot, 1, registered_dfs);
+		state->experimental = convert_opts.experimental == ConvertOpts::ExperimentalFeatures::ENABLED;
+		state->map_list_of = convert_opts.map == ConvertOpts::MapShape::LIST_OF;
 	}
+	// Allocates nothing
 	~EnvironmentScanScope() {
-		if (state) {
-			state->active = previous;
+		if (!state) {
+			return;
 		}
+		SET_VECTOR_ELT(state->slot, 0, previous_env);
+		SET_VECTOR_ELT(state->slot, 1, previous_dfs);
+		state->experimental = previous_experimental;
+		state->map_list_of = previous_map_list_of;
 	}
 	EnvironmentScanScope(const EnvironmentScanScope &) = delete;
 	EnvironmentScanScope &operator=(const EnvironmentScanScope &) = delete;
@@ -160,21 +194,14 @@ public:
 		return env;
 	}
 
-	const ConvertOpts &ConversionOptions() const {
-		return convert_opts;
-	}
-
-	void RegisterDataFrame(SEXP df) {
-		SEXP node = Rf_cons(df, CDR(registered_dfs));
-		SETCDR(registered_dfs, node);
-	}
-
 private:
 	std::shared_ptr<EnvironmentScanState> state;
-	const ConvertOpts convert_opts;
 	cpp11::sexp env;
 	cpp11::sexp registered_dfs;
-	EnvironmentScanScope *previous = nullptr;
+	cpp11::sexp previous_env;
+	cpp11::sexp previous_dfs;
+	bool previous_experimental = false;
+	bool previous_map_list_of = false;
 };
 
 template <class T>

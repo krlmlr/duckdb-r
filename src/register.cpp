@@ -22,6 +22,9 @@
 #include "signal.hpp"
 #include "typesr.hpp"
 
+#include <mutex>
+#include <vector>
+
 // Handbook: handbook/usage/memory/writing/README.md
 
 // Avoid clash with TRUE and FALSE macros in older rtools
@@ -92,6 +95,35 @@ using namespace duckdb;
 	}
 }
 
+// The lists of states destroyed off R's thread, where R must not be called:
+// the next state, built on R's thread, releases them.
+// A state goes with its database instance, which a stream read on another thread can be the last to hold.
+static std::mutex orphaned_scan_slots_lock;
+static std::vector<SEXP> orphaned_scan_slots;
+
+duckdb::EnvironmentScanState::EnvironmentScanState() {
+	std::vector<SEXP> slots;
+	{
+		std::lock_guard<std::mutex> guard(orphaned_scan_slots_lock);
+		slots.swap(orphaned_scan_slots);
+	}
+	for (auto orphan : slots) {
+		R_ReleaseObject(orphan);
+	}
+	cpp11::sexp new_slot = cpp11::safe[Rf_allocVector](VECSXP, 2);
+	cpp11::safe[R_PreserveObject](new_slot);
+	slot = new_slot;
+}
+
+duckdb::EnvironmentScanState::~EnvironmentScanState() {
+	if (OnRThread()) {
+		R_ReleaseObject(slot);
+		return;
+	}
+	std::lock_guard<std::mutex> guard(orphaned_scan_slots_lock);
+	orphaned_scan_slots.push_back(slot);
+}
+
 unique_ptr<TableRef> duckdb::EnvironmentScanReplacement(ClientContext &context, ReplacementScanInput &input,
                                                         optional_ptr<ReplacementScanData> data_p) {
 	// A task can bind a view too, but only R's thread may look up bindings or force promises.
@@ -99,23 +131,24 @@ unique_ptr<TableRef> duckdb::EnvironmentScanReplacement(ClientContext &context, 
 		return nullptr;
 	}
 	auto &data = static_cast<ReplacementDataEnvironmentScan &>(*data_p);
-	auto scope = data.state->active;
-	if (!scope) {
+	auto &state = *data.state;
+	// No scope is active: nothing set an environment
+	if (TYPEOF(state.Environment()) != ENVSXP) {
 		return nullptr;
 	}
-	const auto &convert_opts = scope->ConversionOptions();
-	const bool experimental = convert_opts.experimental == ConvertOpts::ExperimentalFeatures::ENABLED;
-	const bool map_list_of = convert_opts.map == ConvertOpts::MapShape::LIST_OF;
+	// The conversion options of the connection running the query,
+	// read before this scan runs R code, which could start another scope.
+	const bool experimental = state.experimental;
+	const bool map_list_of = state.map_list_of;
+	// Looking a name up can start another scope too, and the frame found goes with this one
+	SEXP registered_dfs = state.RegisteredDataFrames();
 
 	// The binder holds the client context lock across this, and looking the name
 	// up forces a promise -- arbitrary R code, and with it a garbage collection.
 	RCallbackScope callback_scope;
 
 	auto table_name_symbol = cpp11::safe[Rf_install](input.table_name.c_str());
-	SEXP rho = scope->Environment();
-	if (TYPEOF(rho) != ENVSXP) {
-		return nullptr;
-	}
+	SEXP rho = state.Environment();
 
 	SEXP df = R_NilValue;
 
@@ -141,7 +174,8 @@ unique_ptr<TableRef> duckdb::EnvironmentScanReplacement(ClientContext &context, 
 	}
 
 	// Avoid garbage collection of data frame
-	scope->RegisterDataFrame(df);
+	SEXP node = Rf_cons(df, CDR(registered_dfs));
+	SETCDR(registered_dfs, node);
 
 	UNPROTECT(1);
 
