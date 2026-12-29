@@ -73,6 +73,60 @@ test_that("a wide DECIMAL reads as the nearest double", {
   expect_identical(res$small, -Inf)
 })
 
+test_that("a wide DECIMAL reads as the engine casts it to DOUBLE", {
+  con <- local_con()
+
+  # at the edges of a double: its largest value, the first decimal past it that rounds to infinity,
+  # the smallest subnormal, and a value that underflows to zero
+  res <- dbGetQuery(
+    con,
+    "SELECT x::DECIMAL(700, 330) AS x, x::DECIMAL(700, 330)::VARCHAR::DOUBLE AS d
+    FROM (VALUES
+      ('17976931348623157' || repeat('0', 292)),
+      ('17976931348623158' || repeat('0', 292)),
+      ('17976931348623159' || repeat('0', 292)),
+      ('-17976931348623159' || repeat('0', 292)),
+      ('0.' || repeat('0', 323) || '5'),
+      ('-0.' || repeat('0', 323) || '5'),
+      ('0.' || repeat('0', 323) || '2'),
+      ('0.' || repeat('0', 329) || '1'),
+      ('123456789012345678901234567890.123456789012345678901234567890')
+    ) t(x)"
+  )
+  xmax <- .Machine$double.xmax
+  denorm <- 2^-1074
+  expect_identical(
+    res$x,
+    c(
+      xmax,
+      xmax,
+      Inf,
+      -Inf,
+      denorm,
+      -denorm,
+      0,
+      0,
+      123456789012345678901234567890
+    )
+  )
+  expect_identical(res$x, res$d)
+})
+
+test_that("a wide DECIMAL reads in pieces", {
+  con <- local_con()
+
+  rs <- dbSendQuery(
+    con,
+    "SELECT CASE WHEN i % 3 = 0 THEN NULL ELSE i END::DECIMAL(60, 3) / 8 AS x FROM range(4500) t(i)"
+  )
+  withr::defer(dbClearResult(rs))
+  pieces <- list(dbFetch(rs, 1000), dbFetch(rs, 2047), dbFetch(rs, -1))
+  expect_identical(vapply(pieces, nrow, integer(1)), c(1000L, 2047L, 1453L))
+  expected <- (0:4499) / 8
+  expected[(0:4499) %% 3 == 0] <- NA
+  expect_identical(do.call(rbind, pieces)$x, expected)
+})
+
 test_that("a wide DECIMAL reads inside nested types and across chunks", {
   con <- local_con()
 
