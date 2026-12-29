@@ -1,0 +1,7 @@
+8d78114e90
+SELECT 'POINT (1 2)'::GEOMETRY AS geom
+  ok
+SELECT 'POINT (1 2)'::GEOMETRY('OGC:CRS84') AS geom
+  {"exception_type":"INTERNAL","exception_message":"TransactionContext::ActiveTransaction called without active transaction", ...
+SELECT 'POINT (1 2)'::GEOMETRY('OGC:CRS84') AS geom
+  ok

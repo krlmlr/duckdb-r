@@ -155,6 +155,8 @@ The engine's `ArrowConverter` and `ArrowAppender` read it whenever the glue's st
 So a stream can still be read after `dbDisconnect()`.
 Converting the schema can also read the catalog, which takes a transaction:
 a `GEOMETRY` whose type carries a CRS looks the CRS up there for its GeoArrow metadata.
+The engine starts none for it, so its own C API fails the same way
+([`2026-12-29-arrow-schema-transaction/`](/experiments/2026-12-29-arrow-schema-transaction/README.md)).
 A result outlives the transaction its query ran in, since an auto-commit query ends it before a materialized result is read.
 So every schema export goes through `ExportArrowSchema()`, which joins the transaction that is active on the connection.
 Only where there is none does it start one of its own, for the length of the export,
