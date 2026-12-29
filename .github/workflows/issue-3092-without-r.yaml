@@ -1,0 +1,125 @@
+# Reproducer without R for duckdb/duckdb-r#3092: the DuckDB CLI writes a Roaring segment that it then refuses to read.
+#
+# TEMPORARY: this workflow and `.github/issue-3092/` live on the branch `claude/issue-3092-without-r` only.
+# They are linked from the experiment record in krlmlr/duckdb-r#324 and never merge.
+#
+# Each leg builds the CLI from duckdb/duckdb with GCC 14, runs the SQL (red), applies the fix, rebuilds, runs it again (green).
+# The official v2.0.1 CLI runs the same SQL as the contrast.
+
+name: issue-3092-without-r
+
+on:
+  push:
+    branches:
+      - claude/issue-3092-without-r
+    paths:
+      - .github/workflows/issue-3092-without-r.yaml
+      - .github/issue-3092/**
+
+concurrency:
+  group: issue-3092-without-r
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  cli:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux v2.0.1, os: ubuntu-24.04, sha: 8d78114e90a53823803660bf821f6073ac87da8c, describe: v2.0.1 }
+          - { name: linux v2.0-cyanoptera, os: ubuntu-24.04, sha: 1e6a2584101f14c0700fc9b4b2fb4a482cf9cfa1, describe: v2.0.1-184-g1e6a258410 }
+          - { name: linux main, os: ubuntu-24.04, sha: 7598e96c68a90a40c1ff03e0c415d20c2e9c3cbe, describe: v2.1.0-0-g7598e96c68 }
+          - { name: windows v2.0.1, os: windows-2022, sha: 8d78114e90a53823803660bf821f6073ac87da8c, describe: v2.0.1 }
+    defaults:
+      run:
+        shell: bash
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 400M
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: repro
+
+      - uses: actions/checkout@v6
+        with:
+          repository: duckdb/duckdb
+          ref: ${{ matrix.sha }}
+          path: duckdb
+
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: issue-3092-without-r-${{ matrix.name }}
+
+      - name: Toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q g++-14 ninja-build ccache
+          # duckdb's CMake adds -fPIC. The extra flag lets GCC inline across it, as LTO or a build without PIC does.
+          { echo "CC=gcc-14"; echo "CXX=g++-14"; echo "EXTRA=-fno-semantic-interposition"; echo "EXE="; } >> "$GITHUB_ENV"
+
+      # Rtools 4.5 only for its MinGW-w64 GCC 14.3; R itself is not used.
+      - uses: r-lib/actions/setup-r@v2
+        if: runner.os == 'Windows'
+        with:
+          r-version: release
+          rtools-version: '45'
+
+      - name: Toolchain (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          choco install ninja ccache --no-progress -y | tail -3
+          bin=C:/rtools45/x86_64-w64-mingw32.static.posix/bin
+          echo "$bin" >> "$GITHUB_PATH"
+          { echo "CC=$bin/gcc.exe"; echo "CXX=$bin/g++.exe"; echo "EXTRA="; echo "EXE=.exe"; } >> "$GITHUB_ENV"
+
+      - name: Official CLI v2.0.1
+        run: |
+          export SUMMARY="$GITHUB_STEP_SUMMARY"
+          mkdir official && cd official
+          if [ "$RUNNER_OS" = Windows ]; then p='duckdb_cli-windows-amd64.zip'; else p='duckdb_cli-linux-amd64.zip'; fi
+          gh release download v2.0.1 --repo duckdb/duckdb --pattern "$p" || gh release view v2.0.1 --repo duckdb/duckdb --json assets --jq '.assets[].name'
+          unzip -q "$p" && cd ..
+          bash repro/.github/issue-3092/run.sh "official CLI" "official/duckdb$EXE" repro/.github/issue-3092/roaring.sql 100
+
+      - name: Build the unchanged engine
+        run: |
+          "$CXX" --version | head -1
+          cmake -G Ninja -S duckdb -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="$EXTRA" \
+            -DBUILD_UNITTESTS=OFF "-DSKIP_EXTENSIONS=json;parquet;jemalloc;icu" -DOVERRIDE_GIT_DESCRIBE=${{ matrix.describe }} \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > cmake.log || { tail -40 cmake.log; exit 1; }
+          ninja -C build duckdb > ninja.log || { tail -60 ninja.log; exit 1; }
+          tail -1 ninja.log; ccache -s
+          ninja -C build -t commands duckdb | grep 'ub_duckdb_storage_compression_roaring\|roaring' | grep -v ' -o duckdb' | head -1 | cut -c1-400
+          cp "build/duckdb$EXE" "red$EXE"
+
+      - name: Apply the fix and rebuild
+        run: |
+          grep -n 'bool last_bit_set' duckdb/src/include/duckdb/storage/compression/roaring/roaring.hpp
+          patch -d duckdb -p3 < repro/.github/issue-3092/0136.patch
+          git -C duckdb diff --stat
+          ninja -C build duckdb > ninja2.log || { tail -60 ninja2.log; exit 1; }
+          cat ninja2.log | tail -8
+          cp "build/duckdb$EXE" "green$EXE"
+
+      - name: Run
+        run: |
+          export SUMMARY="$GITHUB_STEP_SUMMARY"
+          s=repro/.github/issue-3092
+          "./red$EXE" -csv -c "PRAGMA version; PRAGMA platform"
+          for b in red green; do
+            bash $s/run.sh "$b, roaring.sql" "./$b$EXE" $s/roaring.sql 100
+            bash $s/run.sh "$b, roaring-plain.sql" "./$b$EXE" $s/roaring-plain.sql 100
+            if [ "$RUNNER_OS" = Linux ]; then
+              GLIBC_TUNABLES=glibc.malloc.perturb=207:glibc.malloc.tcache_count=0 \
+                bash $s/run.sh "$b, roaring-plain.sql, malloc filled with 0x30" "./$b$EXE" $s/roaring-plain.sql 100
+            fi
+          done
