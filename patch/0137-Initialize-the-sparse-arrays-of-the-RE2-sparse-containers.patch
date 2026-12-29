@@ -17,9 +17,12 @@ compiles the source list with its own flags, as the R package does, has
 no such define, so every package that tests with it under valgrind sees
 the reports.
 
-Fill the array whenever the build is not one for MemorySanitizer, which
-keeps its own branch. The cost is one linear pass over an array that was
-just allocated, per container.
+Fill the array whenever the build is not one for MemorySanitizer. That
+build keeps its own branch, which unpoisons the array and does not fill
+it. The cost is one linear pass over the newly allocated part of the
+array each time a container is created or grown: when a regular
+expression is compiled, and also per NFA search (NFA::NFA() resizes two
+containers) and per DFA (DFA::DFA() allocates two).
 
 To go to duckdb/duckdb, and carried here until a release carries it.
 ---
