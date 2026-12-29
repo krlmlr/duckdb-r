@@ -127,13 +127,19 @@ jobs:
           printf "ctor this=%p flag byte=%d\n", $rdi, *(unsigned char*)($rdi+38)
           cont
           end
+          break duckdb::roaring::RoaringAnalyzeState::FlushContainer
+          commands
+          silent
+          printf "flush one=%d zero=%d runs=%d count=%d\n", *(unsigned short*)($rdi+32), *(unsigned short*)($rdi+34), *(unsigned short*)($rdi+36), *(unsigned short*)($rdi+40)
+          cont
+          end
           run -csv < $F
           G
           s=$PWD/repro/.github/issue-3092
-          for f in $s/write.sql $s/try/*.sql; do for t in "" glibc.malloc.perturb=207:glibc.malloc.tcache_count=0; do
+          for f in $s/write.sql $s/try/table.sql; do for t in "" glibc.malloc.perturb=207:glibc.malloc.tcache_count=0; do
             echo "=== $(basename $f) [$t]"; rm -f t.duckdb*
             sed "s|\$F|$f|" g.gdb > g1.gdb
-            GLIBC_TUNABLES=$t gdb -batch -x g1.gdb ./red 2>&1 | grep -a '^ctor\|Error' | sed 's/this=[^ ]*//' | sort | uniq -c | head -20 || true
+            GLIBC_TUNABLES=$t gdb -batch -x g1.gdb ./red 2>&1 | grep -a '^ctor\|^flush\|Error' | sed 's/this=[^ ]*//' | uniq -c | head -12 || true
             ./red -csv -readonly t.duckdb < $s/read.sql || true
           done; done
 
