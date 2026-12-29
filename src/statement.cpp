@@ -691,7 +691,8 @@ static duckdb::unique_ptr<DataChunk> duckdb_r_split_chunk_tail(DataChunk &chunk,
 	// that throws included. What it cannot catch is an interrupt after it is removed: between that read and
 	// R binding the value this function returns. R raises that one once .Call() returns, and the R caller has to
 	// mark the result itself (plan/PLAN-streaming-results.md).
-	bool may_take = (unlimited || target > 0) && (wrapper.pending_chunk || !wrapper.stream_drained);
+	// A result not yet read to its end always reads, if only one chunk ahead (below).
+	bool may_take = (wrapper.pending_chunk && (unlimited || target > 0)) || !wrapper.stream_drained;
 	ScopedInterruptHandler signal_handler(may_take ? wrapper.context : nullptr);
 	struct InterruptMark {
 		ScopedInterruptHandler &handler;
@@ -720,10 +721,13 @@ static duckdb::unique_ptr<DataChunk> duckdb_r_split_chunk_tail(DataChunk &chunk,
 		chunks.push_back(std::move(pending));
 	}
 
-	if (!wrapper.stream_drained && (unlimited || total < target)) {
+	// A fetch that has its rows reads one chunk ahead into the buffered tail, unless one is buffered already,
+	// so that `eof` turns TRUE with the fetch that returns the last row, not only with the next, empty one,
+	// and a result without rows reads as complete after `n = 0`. Rows read ahead are kept, not lost.
+	if (!wrapper.stream_drained && (unlimited || total < target || !wrapper.pending_chunk)) {
 		ErrorData error;
 		bool fetch_hit_end = false;
-		while (unlimited || total < target) {
+		while (true) {
 			duckdb::unique_ptr<DataChunk> chunk;
 			try {
 				chunk = wrapper.FetchChunk();
@@ -735,11 +739,19 @@ static duckdb::unique_ptr<DataChunk> duckdb_r_split_chunk_tail(DataChunk &chunk,
 				fetch_hit_end = true;
 				break;
 			}
+			if (!unlimited && total >= target) {
+				// The chunk read ahead
+				wrapper.pending_chunk = std::move(chunk);
+				break;
+			}
 			if (!unlimited && chunk->size() > target - total) {
 				wrapper.pending_chunk = duckdb_r_split_chunk_tail(*chunk, target - total);
 			}
 			total += chunk->size();
 			chunks.push_back(std::move(chunk));
+			if (wrapper.pending_chunk) {
+				break;
+			}
 		}
 		if (fetch_hit_end) {
 			wrapper.stream_drained = true;

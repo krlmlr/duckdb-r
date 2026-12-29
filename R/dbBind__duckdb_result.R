@@ -16,6 +16,9 @@ dbBind__duckdb_result <- function(res, params, ...) {
   res@env$rows_fetched <- 0
   res@env$resultset <- data.frame()
   res@env$pending_params <- NULL
+  # Re-binding drops the active stream (if any); the next dbFetch() opens a
+  # fresh stream with the new parameters. Also resets the stream EOF flag.
+  duckdb_stream_close(res)
 
   params <- as.list(params)
   if (!is.null(names(params))) {

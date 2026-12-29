@@ -70,8 +70,17 @@ so the paths differ by which copies they hold and when each is freed.
   per-row frames — one more full copy while it concatenates.
   `dbClearResult()` frees the prepared statement;
   the R copy goes to the garbage collector with the result object.
-  The open fix is a streaming mode with chunk-wise conversion,
-  `dbSendQuery(stream = TRUE)`:
+* **`dbSendQuery(stream = TRUE)` + `dbFetch()`.**
+  A SELECT-shaped statement leaves its result in the engine,
+  and each `dbFetch(n = )` converts only the rows it returns
+  (`rapi_stream_fetch()`, [`src/statement.cpp`](/src/statement.cpp)),
+  so R holds one fetch at a time and nothing is stored in the result object.
+  `dbConnect(stream = TRUE)` makes it the connection's default.
+  The stream pins the connection as `dbSendQueryArrow()`'s does,
+  and `dbClearResult()` frees it eagerly (`rapi_stream_close()`, same file).
+  Other statements, `EXPLAIN`, and a multi-row `dbBind()` materialize as above,
+  and `arrow = TRUE` is refused with it.
+  The work is
   [#2584](https://github.com/duckdb/duckdb-r/pull/2584),
   [#2586](https://github.com/duckdb/duckdb-r/pull/2586) and
   [#2587](https://github.com/duckdb/duckdb-r/pull/2587),
