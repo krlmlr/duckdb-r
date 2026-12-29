@@ -64,8 +64,15 @@ What a reader of R needs from it:
   (`ClientConfig` in [`src/duckdb/src/include/duckdb/main/client_config.hpp`](/src/duckdb/src/include/duckdb/main/client_config.hpp)),
   the smaller of 10 MiB and the available memory after `RESET`
   (`ClientConfig::SetDefaultStreamingBufferSize()` in [`src/duckdb/src/main/client_config.cpp`](/src/duckdb/src/main/client_config.cpp)).
-  A result that fits the buffer, or the expensive part of a sort or an aggregate, is computed by the first read,
+  With one thread, a result that fits the buffer, or the expensive part of a sort or an aggregate, is computed by the first read,
   and a smaller buffer spreads the calls over more reads.
+  With several threads, worker threads start on the result when the query is submitted and compute it without R's thread.
+  Only R's thread reports progress, during a read that waits for the workers or takes part in their work.
+  So the progress display shows nothing while the workers compute a result that fits the buffer before the first read asks for it.
+  On the v2.0 line's engine from [duckdb/duckdb#29319](https://github.com/duckdb/duckdb/pull/29319) on,
+  worker threads also collect an order-preserving result,
+  and such a stream gets a single call, which can come as late as the read that ends the stream, so its first read may get none.
+  `threads` is a setting of the database instance, not of a connection: `SET threads = 1` on one connection applies to all of them.
 
 ## Interrupting a query
 

@@ -92,8 +92,11 @@ test_that("a progress callback outlives a collection between the reads of a stre
   # Room for the whole result, about 4 MB, whatever the default: a read runs
   # the engine only when the buffer is short, so the first read computes the
   # whole result and is the only read that reports progress.
+  # One thread, so that R's thread, the only one that reports progress, does
+  # that work: with more threads the workers start on the result when the
+  # query is submitted and may leave the first read nothing to report.
   # Handbook: handbook/usage/interactive/README.md
-  res <- progress_stream_calls("64MiB", before = 0L)
+  res <- progress_stream_calls("64MiB", before = 0L, threads = 1L)
   expect_gt(res$calls[[1]], 0L)
   expect_equal(res$rows, 500000)
 })

@@ -1,10 +1,11 @@
 # Streams the even numbers below 1,000,000 in batches of 10,000 rows on a new
 # connection whose streaming buffer is `buffer`, reads `before` batches,
 # collects garbage, and reads the rest.
+# `threads` is the engine's thread count, NULL for its default.
 # Returns the rows read and the progress callback's calls during each read
 # after the collection, the read that returns NULL last.
 # Handbook: handbook/usage/interactive/README.md
-progress_stream_calls <- function(buffer, before) {
+progress_stream_calls <- function(buffer, before, threads = NULL) {
   calls <- 0L
   rlang::local_options(
     duckdb.progress_display = function(x) calls <<- calls + 1L
@@ -12,6 +13,11 @@ progress_stream_calls <- function(buffer, before) {
   con <- local_con()
   dbExecute(con, "CREATE TABLE t AS SELECT i FROM range(1000000) t(i)")
   dbExecute(con, sprintf("SET max_streaming_buffer_size = '%s'", buffer))
+  # `threads` is a setting of the instance, not of the connection: harmless
+  # here, since local_con() opens a fresh in-memory instance.
+  if (!is.null(threads)) {
+    dbExecute(con, sprintf("SET threads = %d", threads))
+  }
 
   # getOption() hands the display a copy of the callback that nothing else
   # refers to, and the display is built here, where the query is submitted.
