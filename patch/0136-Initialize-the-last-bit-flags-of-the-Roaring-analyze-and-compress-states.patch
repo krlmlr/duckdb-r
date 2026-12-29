@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 00:00:00 +0000
+Subject: [PATCH] Initialize the last-bit flags of the Roaring analyze and
+ compress states
+
+RoaringAnalyzeState::last_bit_set has no initializer, and the state is
+created with `new`, so the flag holds whatever the heap held. The source
+only reads it behind `!state.count ||`, which is false for the first
+bits of a container, but RoaringAnalyzeState::HandleByte() adds the
+condition to the run count as a number:
+
+    run_count += bit_info.run_count +
+                 (first_bit_set == false && (!count || last_bit_set == true));
+
+GCC 14 at -O2, where it inlines HandleByte() into
+RoaringStateAppender::AppendVector(), loads the flag ahead of the loop
+and evaluates `!count || last_bit_set` as a bitwise OR, which is the
+same for a bool that holds 0 or 1, then adds the result as it is:
+
+    sete    %cl
+    orl     %eax, %ecx
+    movzbl  %cl, %ecx
+
+`g++-14 -std=c++17 -O2 -DNDEBUG -S analyze.cpp` emits that three times
+on Linux. With -fPIC, HandleByte() stays a call whose body tests `count`
+first, and GCC 13 keeps the test either way. So the trigger is GCC 14
+together with the inlining, as observed with 14.2 on Linux and 14.3.0
+of Rtools 4.5, and newer versions are expected to behave the same: the
+Windows build of the R package (no position-independent code) has it,
+the package's Linux builds (-fpic) do not, and any build at -O2 without
+PIC or with LTO may.
+
+It needs neither R nor Windows. The DuckDB CLI built from upstream's
+sources with GCC 14 at -O2, on Linux with -fno-semantic-interposition so
+that HandleByte() is inlined despite -fPIC, writes such segments at
+v2.0.1, at the v2.0-cyanoptera tip (1e6a258410) and on main
+(7598e96c68), and with this patch it does not. The optimization level
+matters: a Linux CLI built the same way at upstream's default -O3 did
+not fail, nor did the released v2.0.1 CLI. The SQL, the commands and the
+counts are in experiments/2026-12-29-roaring-analyze/.
+
+With a heap byte G in the flag, the first container of a column gains
+`1 | G` runs instead of 1 when its first validity word is mixed and
+starts with an unset bit: the first row of the row group is NULL (FALSE
+for a BOOLEAN column) and its first 64 rows are not all NULL. A word
+that is all NULL or all valid does not go through HandleByte().
+
+The inflated count matters only where a run container is still the
+cheapest encoding. The analyze phase then reserves a run container with
+more runs than the compress phase writes, and the surplus entries are
+never written: they are whatever the segment buffer held, since Roaring
+segments are not zero-initialized. The reader of v2.0.1 rejects them
+with "Corrupted Roaring segment: invalid run bounds or ordering", on a
+scan and on the CHECKPOINT that follows the inserts of the same session.
+duckdb/duckdb-r#3092 attributes the check to duckdb/duckdb#27607, which
+was not verified here.
+
+v2.0.0 has no such check, and what it returns depends on the container:
+
+- Four or more claimed runs (compressed): the surplus decodes to
+  positions past the container, and v2.0.0 returned the right data.
+- Three claimed runs for one written (uncompressed): the surplus is raw
+  start and length pairs, and v2.0.0 silently returned wrong data, 900
+  NULLs per column in place of 128. That file was written by the
+  unpatched Linux CLI with glibc filling allocated memory with the byte
+  3 (glibc.malloc.perturb=252), so it shows that the misread can happen,
+  not how often it does.
+
+This patch changes only the writer. Files already written stay
+unreadable for v2.0.1 and later, and rewriting one with v2.0.0 can make
+wrong NULLs permanent.
+
+Seen with the CRAN Windows binary of duckdb 2.0.1 (windows_amd64_mingw)
+on synthetic data: the rejected containers all start with a run at
+row 0 and claim an even surplus, (1 | G) - 1, over the runs they hold,
+for example 4 runs written and 52 claimed. The same statements with the
+released CLI 2.0.1 and with the package's Linux build write valid segments.
+
+Both flags now start as false, so that no path can observe an
+indeterminate value. ContainerCompressionState::last_bit_set is only
+compared behind `length &&` and was not seen to misbehave; it is
+initialized for the same reason.
+
+Carried here until upstream takes it; the report for duckdb/duckdb is
+drafted and not yet filed.
+
+---
+ .../include/duckdb/storage/compression/roaring/roaring.hpp  | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/src/duckdb/src/include/duckdb/storage/compression/roaring/roaring.hpp b/src/duckdb/src/include/duckdb/storage/compression/roaring/roaring.hpp
+index 6c7ef07..5136013 100644
+--- a/src/duckdb/src/include/duckdb/storage/compression/roaring/roaring.hpp
++++ b/src/duckdb/src/include/duckdb/storage/compression/roaring/roaring.hpp
+@@ -243,8 +243,8 @@ public:
+ 	uint16_t zero_count = 0;
+ 	//! The amount of runs (of 0's) so far
+ 	uint16_t run_count = 0;
+-	//! Whether the last bit was set or not
+-	bool last_bit_set;
++	//! Whether the last bit was set or not (only meaningful once 'count' is non-zero)
++	bool last_bit_set = false;
+ 	//! The total amount of bits covered (one_count + zero_count)
+ 	uint16_t count = 0;
+ 
+@@ -294,7 +294,7 @@ public:
+ public:
+ 	//! Buffered append state (we don't want to append every bit separately)
+ 	uint16_t length = 0;
+-	bool last_bit_set;
++	bool last_bit_set = false;
+ 
+ 	//! Total amount of values covered by the container
+ 	uint16_t appended_count = 0;

@@ -1,0 +1,368 @@
+# Extracts of the job logs of https://github.com/krlmlr/duckdb-r/actions/runs/52518094877, without the hint lines of the CLI.
+
+#### linux v2.0.1
+
+VERDICT official CLI 2.0.1, 50 runs: write OK 50; read OK 50; update OK 50;
+library_version,source_id,codename
+v2.0.1,8d78114e90,Cyanoptera
+platform
+linux_amd64
+--- red: first write OK (run 1, exit status 0)
+Success
+--- red: first read FAULT (run 1, exit status 1)
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+n,non_null,wrong
+--- red: first update FAULT (run 1, exit status 1)
+FATAL Error: Failed to create checkpoint because of error: Corrupted Roaring segment: invalid run bounds or ordering
+VERDICT red, 100 runs: write OK 100; read FAULT 100; update FAULT 100;
+--- red, short table name: first write OK (run 1, exit status 0)
+Success
+--- red, short table name: first read OK (run 1, exit status 0)
+n,non_null,wrong
+8192,4160,0
+--- red, short table name: first update OK (run 1, exit status 0)
+Success
+VERDICT red, short table name, 50 runs: write OK 50; read OK 50; update OK 50;
+--- red, short table name, malloc fills with 0x30: first write OK (run 1, exit status 0)
+Success
+--- red, short table name, malloc fills with 0x30: first read FAULT (run 1, exit status 1)
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+n,non_null,wrong
+--- red, short table name, malloc fills with 0x30: first update FAULT (run 1, exit status 1)
+FATAL Error: Failed to create checkpoint because of error: Corrupted Roaring segment: invalid run bounds or ordering
+VERDICT red, short table name, malloc fills with 0x30, 20 runs: write OK 20; read FAULT 20; update FAULT 20;
+--- green: first write OK (run 1, exit status 0)
+Success
+--- green: first read OK (run 1, exit status 0)
+n,non_null,wrong
+8192,4160,0
+--- green: first update OK (run 1, exit status 0)
+Success
+VERDICT green, 100 runs: write OK 100; read OK 100; update OK 100;
+--- green, short table name: first write OK (run 1, exit status 0)
+Success
+--- green, short table name: first read OK (run 1, exit status 0)
+n,non_null,wrong
+8192,4160,0
+--- green, short table name: first update OK (run 1, exit status 0)
+Success
+VERDICT green, short table name, 50 runs: write OK 50; read OK 50; update OK 50;
+--- green, short table name, malloc fills with 0x30: first write OK (run 1, exit status 0)
+Success
+--- green, short table name, malloc fills with 0x30: first read OK (run 1, exit status 0)
+n,non_null,wrong
+8192,4160,0
+--- green, short table name, malloc fills with 0x30: first update OK (run 1, exit status 0)
+Success
+VERDICT green, short table name, malloc fills with 0x30, 20 runs: write OK 20; read OK 20; update OK 20;
+-rw-r--r-- 1 runner runner 77824 Dec 29 12:15 red-malloc.duckdb
+14477438fa7c706d61791537f81b31feeb46ed9f99909af775d9cdd52e77ad6f  red-malloc.duckdb
+-rw-r--r-- 1 runner runner 77824 Dec 29 12:15 red-named.duckdb
+ca68ceb3c67a6ffa19844cb29ef40e4dbe0a5405042dbaefdfec86adb0a75911  red-named.duckdb
+VERDICT cli-2.0.1, 60 files in one process, 5 runs: FAULT 0, OK 5, OTHER 0
+      1 Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+59
+VERDICT red, 60 files in one process, 5 runs: FAULT 2, OK 3, OTHER 0
+VERDICT green, 60 files in one process, 5 runs: FAULT 0, OK 5, OTHER 0
+285747525d224fdc35f5e76ba69e23bae7fd595f64c8d5592270cc894d4ab02b  affected.duckdb
+READ cli-2.0.0: v2.0.0 d54cbbe3df
+n,non_null,wrong
+8192,4160,0
+Success
+n,non_null,wrong
+8192,4161,1
+READ cli-2.0.1: v2.0.1 8d78114e90
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+n,non_null,wrong
+exit status 1
+FATAL Error: Failed to create checkpoint because of error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+n,non_null,wrong
+exit status 1
+READ red: v2.0.1 8d78114e90
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+n,non_null,wrong
+exit status 1
+FATAL Error: Failed to create checkpoint because of error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+n,non_null,wrong
+exit status 1
+READ green: v2.0.1 8d78114e90
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+n,non_null,wrong
+exit status 1
+FATAL Error: Failed to create checkpoint because of error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+n,non_null,wrong
+exit status 1
+READ tolerant: v2.0.1 8d78114e90
+n,non_null,wrong
+8192,4160,0
+Success
+n,non_null,wrong
+8192,4161,1
+Success
+UNCOMPRESSED flag byte 3, read by cli-2.0.0
+b1,b3,b5,b7
+900,900,900,900
+UNCOMPRESSED flag byte 3, read by cli-2.0.1
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+UNCOMPRESSED flag byte 3, read by red
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+UNCOMPRESSED flag byte 3, read by green
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+UNCOMPRESSED flag byte 3, read by tolerant
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+Success
+UNCOMPRESSED flag byte 2, read by cli-2.0.0
+b1,b3,b5,b7
+643,643,643,643
+UNCOMPRESSED flag byte 2, read by cli-2.0.1
+b1,b3,b5,b7
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+UNCOMPRESSED flag byte 2, read by red
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+UNCOMPRESSED flag byte 2, read by green
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+UNCOMPRESSED flag byte 2, read by tolerant
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+
+#### linux v2.0-cyanoptera
+
+VERDICT official CLI 2.0.1, 50 runs: write OK 50; read OK 50; update OK 50;
+VERDICT red, 100 runs: write OK 100; read FAULT 100; update FAULT 100;
+VERDICT red, short table name, 50 runs: write OK 50; read OK 50; update OK 50;
+VERDICT red, short table name, malloc fills with 0x30, 20 runs: write OK 20; read FAULT 20; update FAULT 20;
+VERDICT green, 100 runs: write OK 100; read OK 100; update OK 100;
+VERDICT green, short table name, 50 runs: write OK 50; read OK 50; update OK 50;
+VERDICT green, short table name, malloc fills with 0x30, 20 runs: write OK 20; read OK 20; update OK 20;
+VERDICT cli-2.0.1, 60 files in one process, 5 runs: FAULT 0, OK 5, OTHER 0
+VERDICT red, 60 files in one process, 5 runs: FAULT 0, OK 5, OTHER 0
+VERDICT green, 60 files in one process, 5 runs: FAULT 0, OK 5, OTHER 0
+
+READ red: v2.0.1-184-g1e6a258410 1e6a258410
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+n,non_null,wrong
+exit status 1
+FATAL Error: Failed to create checkpoint because of error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+n,non_null,wrong
+exit status 1
+READ green: v2.0.1-184-g1e6a258410 1e6a258410
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+n,non_null,wrong
+exit status 1
+FATAL Error: Failed to create checkpoint because of error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+n,non_null,wrong
+exit status 1
+READ tolerant: v2.0.1-184-g1e6a258410 1e6a258410
+n,non_null,wrong
+8192,4160,0
+Success
+n,non_null,wrong
+8192,4161,1
+Success
+UNCOMPRESSED flag byte 3, read by cli-2.0.0
+b1,b3,b5,b7
+900,900,900,900
+UNCOMPRESSED flag byte 3, read by cli-2.0.1
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+UNCOMPRESSED flag byte 3, read by red
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+UNCOMPRESSED flag byte 3, read by green
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+UNCOMPRESSED flag byte 3, read by tolerant
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+Success
+UNCOMPRESSED flag byte 2, read by cli-2.0.0
+b1,b3,b5,b7
+643,643,643,643
+UNCOMPRESSED flag byte 2, read by cli-2.0.1
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+UNCOMPRESSED flag byte 2, read by red
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+UNCOMPRESSED flag byte 2, read by green
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+UNCOMPRESSED flag byte 2, read by tolerant
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+
+#### linux main
+
+VERDICT official CLI 2.0.1, 50 runs: write OK 50; read OK 50; update OK 50;
+VERDICT red, 100 runs: write OK 100; read FAULT 100; update FAULT 100;
+VERDICT red, short table name, 50 runs: write OK 50; read OK 50; update OK 50;
+VERDICT red, short table name, malloc fills with 0x30, 20 runs: write OK 20; read FAULT 20; update FAULT 20;
+VERDICT green, 100 runs: write OK 100; read OK 100; update OK 100;
+VERDICT green, short table name, 50 runs: write OK 50; read OK 50; update OK 50;
+VERDICT green, short table name, malloc fills with 0x30, 20 runs: write OK 20; read OK 20; update OK 20;
+VERDICT cli-2.0.1, 60 files in one process, 5 runs: FAULT 0, OK 5, OTHER 0
+VERDICT red, 60 files in one process, 5 runs: FAULT 1, OK 4, OTHER 0
+VERDICT green, 60 files in one process, 5 runs: FAULT 0, OK 5, OTHER 0
+
+READ red: v2.1.0-0-g7598e96c68 7598e96c68
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+FATAL Error: Failed to create checkpoint because of error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+READ green: v2.1.0-0-g7598e96c68 7598e96c68
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+FATAL Error: Failed to create checkpoint because of error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+READ tolerant: v2.1.0-0-g7598e96c68 7598e96c68
+n,non_null,wrong
+8192,4160,0
+Success
+n,non_null,wrong
+8192,4161,1
+Success
+UNCOMPRESSED flag byte 3, read by cli-2.0.0
+b1,b3,b5,b7
+900,900,900,900
+UNCOMPRESSED flag byte 3, read by cli-2.0.1
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+UNCOMPRESSED flag byte 3, read by red
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+UNCOMPRESSED flag byte 3, read by green
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+UNCOMPRESSED flag byte 3, read by tolerant
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+Success
+UNCOMPRESSED flag byte 2, read by cli-2.0.0
+b1,b3,b5,b7
+643,643,643,643
+UNCOMPRESSED flag byte 2, read by cli-2.0.1
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+b1,b3,b5,b7
+UNCOMPRESSED flag byte 2, read by red
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+UNCOMPRESSED flag byte 2, read by green
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+UNCOMPRESSED flag byte 2, read by tolerant
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+
+#### windows v2.0.1
+
+VERDICT official CLI 2.0.1, 50 runs: write OK 50; read OK 50; update OK 50;
+library_version,source_id,codename
+v2.0.1,8d78114e90,Cyanoptera
+platform
+windows_amd64_mingw
+--- red: first write OK (run 1, exit status 0)
+Success
+--- red: first read FAULT (run 1, exit status 1)
+n,non_null,wrong
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+--- red: first update FAULT (run 1, exit status 1)
+FATAL Error: Failed to create checkpoint because of error: Corrupted Roaring segment: invalid run bounds or ordering
+--- red: first read OK (run 3, exit status 0)
+n,non_null,wrong
+8192,4160,0
+--- red: first update OK (run 3, exit status 0)
+Success
+VERDICT red, 100 runs: write OK 100; read FAULT 87 OK 13; update FAULT 87 OK 13;
+--- red, short table name: first write OK (run 1, exit status 0)
+Success
+--- red, short table name: first read OK (run 1, exit status 0)
+n,non_null,wrong
+8192,4160,0
+--- red, short table name: first update OK (run 1, exit status 0)
+Success
+--- red, short table name: first read FAULT (run 13, exit status 1)
+n,non_null,wrong
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+--- red, short table name: first update FAULT (run 13, exit status 1)
+FATAL Error: Failed to create checkpoint because of error: Corrupted Roaring segment: invalid run bounds or ordering
+VERDICT red, short table name, 50 runs: write OK 50; read FAULT 1 OK 49; update FAULT 1 OK 49;
+--- green: first write OK (run 1, exit status 0)
+Success
+--- green: first read OK (run 1, exit status 0)
+n,non_null,wrong
+8192,4160,0
+--- green: first update OK (run 1, exit status 0)
+Success
+VERDICT green, 100 runs: write OK 100; read OK 100; update OK 100;
+--- green, short table name: first write OK (run 1, exit status 0)
+Success
+--- green, short table name: first read OK (run 1, exit status 0)
+n,non_null,wrong
+8192,4160,0
+--- green, short table name: first update OK (run 1, exit status 0)
+Success
+VERDICT green, short table name, 50 runs: write OK 50; read OK 50; update OK 50;
+-rw-r--r-- 1 runneradmin None 77824 Dec 29 12:16 red-named.duckdb
+6040de3a725b5577e9c468ff584969ab324e95462a090ff466c1d43117515ded *red-named.duckdb
+-rw-r--r-- 1 runneradmin None 77824 Dec 29 12:16 red-short.duckdb
+48f25d79b397499beebacac6938882af9ca906df70e500f8afb7112ed05a8d47 *red-short.duckdb
+VERDICT cli-2.0.1, 60 files in one process, 5 runs: FAULT 0, OK 5, OTHER 0
+      1 IO Error: Checkpoint failed for database "s6". The database has been invalidated. Original error: Corrupted Roaring segment: invalid run bounds or ordering
+    683 IO Error: Database "s6" has been invalidated because checkpointing failed. Detach and reattach it before using it again. Original error: Corrupted Roaring segment: invalid run bounds or ordering
+6
+VERDICT red, 60 files in one process, 5 runs: FAULT 2, OK 3, OTHER 0
+VERDICT green, 60 files in one process, 5 runs: FAULT 0, OK 5, OTHER 0
+285747525d224fdc35f5e76ba69e23bae7fd595f64c8d5592270cc894d4ab02b *affected.duckdb
+READ cli-2.0.0: v2.0.0 d54cbbe3df
+n,non_null,wrong
+8192,4160,0
+Success
+n,non_null,wrong
+8192,4161,1
+READ cli-2.0.1: v2.0.1 8d78114e90
+n,non_null,wrong
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+FATAL Error: Failed to create checkpoint because of error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+n,non_null,wrong
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+READ red: v2.0.1 8d78114e90
+n,non_null,wrong
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+FATAL Error: Failed to create checkpoint because of error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+n,non_null,wrong
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+READ green: v2.0.1 8d78114e90
+n,non_null,wrong
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+FATAL Error: Failed to create checkpoint because of error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+n,non_null,wrong
+Data Corruption Error: Corrupted Roaring segment: invalid run bounds or ordering
+exit status 1
+READ tolerant: v2.0.1 8d78114e90
+n,non_null,wrong
+8192,4160,0
+Success
+n,non_null,wrong
+8192,4161,1

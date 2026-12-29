@@ -172,6 +172,11 @@ This file is what names the contents, so nothing here is an orphan.
   how far the total coverage Codecov reports moves between runs on identical package code, and which files' lines differ.
   Supports [`operations/ci/matrix/`](/handbook/operations/ci/matrix/README.md).
 
+* [`2026-12-29-roaring-analyze/`](2026-12-29-roaring-analyze/):
+  whether the DuckDB CLI, built without R, writes the corrupt Roaring segments of duckdb/duckdb-r#3092, on which engine commits and how repeatably,
+  and what each engine does with a file that an affected build wrote.
+  Supports `patch/0136-Initialize-the-last-bit-flags-of-the-Roaring-analyze-and-compress-states.patch`.
+
 Adding one: create the directory, name it for the date and the topic,
 open its `README.md` with what and when and on what,
 and link it from the leaf that relies on it.
