@@ -54,7 +54,7 @@ jobs:
       - uses: actions/cache/restore@v5
         with:
           path: .ccache
-          key: issue-3092-without-r-O2-${{ matrix.name }}
+          key: issue-3092-without-r-O2-noarch-${{ matrix.name }}
 
       - name: Toolchain (Linux)
         if: runner.os == 'Linux'
@@ -76,7 +76,7 @@ jobs:
           choco install ninja ccache --no-progress -y | tail -3
           bin=C:/rtools45/x86_64-w64-mingw32.static.posix/bin
           echo "$bin" >> "$GITHUB_PATH"
-          { echo "CC=$bin/gcc.exe"; echo "CXX=$bin/g++.exe"; echo "EXTRA="; echo "EXE=.exe"; } >> "$GITHUB_ENV"
+          { echo "CC=$bin/gcc.exe"; echo "CXX=$bin/g++.exe"; echo "EXTRA="; echo "EXE=.exe"; echo "PROFILE=-DDUCKDB_OPTIMIZATION_PROFILE=NONE"; } >> "$GITHUB_ENV"
 
       - name: Official CLIs
         run: |
@@ -92,7 +92,7 @@ jobs:
       - name: Build the unchanged engine
         run: |
           "$CXX" --version | head -1
-          cmake -G Ninja -S duckdb -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="$EXTRA" -DCXX_EXTRA=-O2 \
+          cmake -G Ninja -S duckdb -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS="$EXTRA" -DCXX_EXTRA=-O2 $PROFILE \
             -DBUILD_UNITTESTS=OFF "-DSKIP_EXTENSIONS=json;parquet;jemalloc;icu" -DOVERRIDE_GIT_DESCRIBE=${{ matrix.describe }} \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache > cmake.log || { tail -40 cmake.log; exit 1; }
           ninja -C build shell > ninja.log || { tail -60 ninja.log; exit 1; }
@@ -103,17 +103,88 @@ jobs:
       - uses: actions/cache/save@v5
         with:
           path: .ccache
-          key: issue-3092-without-r-O2-${{ matrix.name }}
+          key: issue-3092-without-r-O2-noarch-${{ matrix.name }}
 
-      - name: Look at the crash
+      - name: Apply the fix and rebuild
         run: |
-          printf 'set pagination off\nrun -version\nbt 25\ninfo registers\nx/6i $pc\n' > g.gdb
-          timeout 300 /c/mingw64/bin/gdb -batch -x g.gdb ./red.exe 2>&1 | tail -70 || true
-          "$CXX" -std=c++17 -O2 -Iduckdb/src/include repro/.github/issue-3092/runsql.cpp build/src/libduckdb.dll -o runsql.exe || ls build/src
-          cp build/src/libduckdb.dll .
-          echo "SELECT version();" | ./runsql.exe || echo "exit $?"
+          grep -n 'bool last_bit_set' duckdb/src/include/duckdb/storage/compression/roaring/roaring.hpp
+          patch -d duckdb -p3 < repro/.github/issue-3092/0136.patch
+          git -C duckdb diff --stat
+          ninja -C build shell > ninja2.log || { tail -60 ninja2.log; exit 1; }
+          cat ninja2.log | tail -8
+          cp "build/duckdb$EXE" "green$EXE"
+
+      - name: Apply the reader's tolerance on top and rebuild
+        run: |
+          patch -d duckdb -p1 < repro/.github/issue-3092/reader.patch
+          ninja -C build shell > ninja3.log || { tail -60 ninja3.log; exit 1; }
+          cp "build/duckdb$EXE" "tolerant$EXE"
+
+      - name: "Writing"
+        run: |
+          export SUMMARY="$PWD/verdicts.txt"
+          s=repro/.github/issue-3092
+          "./red$EXE" -csv -c "PRAGMA version; PRAGMA platform"
+          for b in red green; do
+            bash $s/run.sh "$b" "./$b$EXE" 100 "$PWD/$b-named.duckdb"
+            SHORT=1 bash $s/run.sh "$b, short table name" "./$b$EXE" 50 "$PWD/$b-short.duckdb"
+            if [ "$RUNNER_OS" = Linux ]; then
+              SHORT=1 TUNABLES=glibc.malloc.perturb=207:glibc.malloc.tcache_count=0 \
+                bash $s/run.sh "$b, short table name, malloc fills with 0x30" "./$b$EXE" 20 "$PWD/$b-malloc.duckdb"
+            fi
+          done
+          for f in red-*.duckdb green-*.duckdb; do [ ! -e "$f" ] || { ls -l "$f"; sha256sum "$f"; }; done
+
+      - name: "Writing, many files in one process"
+        if: always() && !cancelled()
+        run: |
+          python repro/.github/issue-3092/sessions.py > sessions.sql
+          for b in cli-2.0.1 red green; do
+            fault=0; ok=0; other=0
+            for i in 1 2 3 4 5; do
+              rm -rf work; mkdir work; cd work
+              "../$b$EXE" -csv -noheader < ../sessions.sql > ../out 2>&1; status=$?
+              cd ..
+              if grep "Corrupted Roaring" out > faults; then fault=$((fault + 1)); [ $fault -gt 1 ] || { sort faults | uniq -c; grep -c '^[0-9]*,' out; }
+              elif [ $status = 0 ]; then ok=$((ok + 1)); else other=$((other + 1)); tail -3 out; fi
+            done
+            echo "VERDICT $b, 60 files in one process, 5 runs: FAULT $fault, OK $ok, OTHER $other" | tee -a verdicts.txt
+          done
+        shell: bash --noprofile --norc {0}
+
+      - name: "Reading"
+        run: |
+          s=repro/.github/issue-3092
+          if [ -e $s/affected.duckdb.gz ]; then gzip -dc $s/affected.duckdb.gz > affected.duckdb; else cp red-named.duckdb affected.duckdb; fi
+          sha256sum affected.duckdb
+          for b in cli-2.0.0 cli-2.0.1 red green tolerant; do
+            echo "READ $b: $("./$b$EXE" -csv -noheader -c "SELECT library_version || ' ' || source_id FROM pragma_version()")"
+            "./$b$EXE" -csv -readonly affected.duckdb < $s/read.sql || echo "exit status $?"
+            cp affected.duckdb u.duckdb; "./$b$EXE" -csv u.duckdb < $s/update.sql || echo "exit status $?"
+            "./$b$EXE" -csv -readonly u.duckdb < $s/read.sql || echo "exit status $?"
+          done
+          # Three runs claimed, one written: an uncompressed run container.
+          [ "$RUNNER_OS" = Linux ] || exit 0
+          for v in 252 253; do
+            rm -f w.duckdb*
+            GLIBC_TUNABLES=glibc.malloc.perturb=$v:glibc.malloc.tcache_count=0 ./red -csv < $s/uncompressed-write.sql
+            for b in cli-2.0.0 cli-2.0.1 red green tolerant; do
+              echo "UNCOMPRESSED flag byte $((v ^ 255)), read by $b"; "./$b" -csv -readonly w.duckdb < $s/uncompressed-read.sql || true
+            done
+          done
+
+      - name: Verdict
+        run: |
+          cat verdicts.txt >> "$GITHUB_STEP_SUMMARY"
+          grep -q "^VERDICT red.*read FAULT [0-9]*; update FAULT" verdicts.txt || [ "$RUNNER_OS" = Windows ]
+          grep -qx "VERDICT green, 100 runs: write OK 100; read OK 100; update OK 100;" verdicts.txt
 
       - name: Keep the CLIs
         run: |
-          mkdir keep && cp "red$EXE" keep/
+          mkdir keep && cp "red$EXE" "green$EXE" "tolerant$EXE" keep/
           [ "$RUNNER_OS" = Windows ] || strip keep/*
+      - uses: actions/upload-artifact@v6
+        with:
+          name: cli ${{ matrix.name }}
+          path: keep
+          retention-days: 7
