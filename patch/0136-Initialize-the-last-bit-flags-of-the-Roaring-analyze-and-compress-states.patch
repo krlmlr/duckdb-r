@@ -24,11 +24,12 @@ same for a bool that holds 0 or 1, then adds the result as it is:
 
 `g++-14 -std=c++17 -O2 -DNDEBUG -S analyze.cpp` emits that three times
 on Linux. With -fPIC, HandleByte() stays a call whose body tests `count`
-first, and GCC 13 keeps the test either way. So the trigger is GCC 14 or
-newer together with the inlining: the Windows build of the R package
-(GCC 14.3.0 of Rtools 4.5, no position-independent code) has it, the
-package's Linux builds (-fpic) do not, and any build without PIC, with
-LTO or with -fno-semantic-interposition may.
+first, and GCC 13 keeps the test either way. So the trigger is GCC 14
+together with the inlining, as observed with 14.2 on Linux and 14.3.0
+of Rtools 4.5, and newer versions are expected to behave the same: the
+Windows build of the R package (no position-independent code) has it,
+the package's Linux builds (-fpic) do not, and any build without PIC,
+with LTO or with -fno-semantic-interposition may.
 
 With a heap byte G in the flag, the first container of a column gains
 `1 | G` runs instead of 1 when its first validity word is mixed and
@@ -40,16 +41,17 @@ The inflated count matters only where a run container is still the
 cheapest encoding. The analyze phase then reserves a run container with
 more runs than the compress phase writes, and the surplus entries are
 never written: they are whatever the segment buffer held, since Roaring
-segments are not zero-initialized. Readers up to v2.0.0 decode them
-without a check. The reader of v2.0.1 (duckdb/duckdb#27607) rejects
-them with "Corrupted Roaring segment: invalid run bounds or ordering",
-on a scan and on the CHECKPOINT that follows the inserts of the same
-session.
+segments are not zero-initialized. The reader of v2.0.1 rejects them
+with "Corrupted Roaring segment: invalid run bounds or ordering", on a
+scan and on the CHECKPOINT that follows the inserts of the same session.
+As duckdb/duckdb-r#3092 reports it, and not checked here, readers up to
+v2.0.0 read such files without an error, and the check came with
+duckdb/duckdb#27607.
 
 Seen with the CRAN Windows binary of duckdb 2.0.1 (windows_amd64_mingw)
 on synthetic data: the rejected containers all start with a run at
-row 0 and claim an odd surplus (1 | G) over the runs they hold, for
-example 4 runs written and 52 claimed. The same statements with the
+row 0 and claim an even surplus, (1 | G) - 1, over the runs they hold,
+for example 4 runs written and 52 claimed. The same statements with the
 MSVC CLI 2.0.1 and with the package's Linux build write valid segments.
 
 Both flags now start as false, so that no path can observe an

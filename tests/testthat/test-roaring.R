@@ -1,6 +1,6 @@
 test_that("Roaring segments written across appends and checkpoints read back (#3092)", {
   # The analyze state of the Roaring writer started from an indeterminate
-  # flag. Where the compiler inlines its use (GCC 14 or newer without
+  # flag. Where the compiler inlines its use (seen with GCC 14 without
   # position-independent code, as in the Windows build), the first container
   # of a column that begins with a mixed validity word could be written with
   # more runs than it holds, and duckdb 2.0.1 refuses to read such a
