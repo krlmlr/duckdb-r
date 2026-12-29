@@ -116,7 +116,7 @@ jobs:
           s=repro/.github/issue-3092
           o=$(find build -name 'ub_duckdb_storage_compression_roaring.cpp.o*' | head -1)
           "./red$EXE" -csv -c "PRAGMA version; PRAGMA platform; SELECT name, value FROM duckdb_settings() WHERE name LIKE '%storage%'"
-          (cat $s/write.sql; echo "SELECT column_name, segment_type, compression, start, count, additional_block_ids, segment_info FROM pragma_storage_info('t');") | "./red$EXE" -csv; ls -l t.duckdb; rm t.duckdb
+          (cat $s/write.sql; echo "SELECT column_name, segment_type, compression, start, count FROM pragma_storage_info('t');") | "./red$EXE" -csv; ls -l t.duckdb; rm t.duckdb
           for b in red green; do
             bash $s/run.sh "$b, plain heap" "./$b$EXE" write.sql 50 "$PWD/$b-plain.duckdb"
             bash $s/run.sh "$b, 0x30 left in freed blocks" "./$b$EXE" write-filled.sql 50 "$PWD/$b-filled.duckdb"
