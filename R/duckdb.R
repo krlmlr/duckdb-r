@@ -85,5 +85,5 @@ rapi_error_rlang <- function(
 }
 
 # What the C++ glue looks up.
-# `.onLoad()` swaps in `rapi_error_rlang()` where rlang is installed; without it the base half above stands.
+# `.onLoad()` swaps in `rapi_error_rlang()` where rlang is usable (`has_rlang()`); otherwise the base half above stands.
 rapi_error <- rapi_error_base

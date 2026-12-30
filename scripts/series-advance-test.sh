@@ -8,7 +8,7 @@
 # including glue, which is why the carry is a difference and not an allow-list.
 # A forward series inherits only the first when its buffer is replayed out of
 # `-build`, and both when it is replayed out of `-dev`
-# (scripts/series-forward-build.sh). Twenty things are checked.
+# (scripts/series-forward-build.sh). Twenty-two things are checked.
 #
 #   1. A buffered commit whose base `-dev` twin folded a test-side fix is minted
 #      with that fix in the same commit -- not stacked above it -- carrying the
@@ -69,6 +69,11 @@
 #      `-dev` already vendored, carrying `(tag ...)` -- is consumed rather than
 #      taken for the anchor, and a forward series keeps its marker when the base
 #      has a twin for the plain commit only.
+#  21. A pick git refuses before it starts -- an option this git does not know,
+#      most plainly -- fails the stage with git's own message. It is never
+#      reported as a conflict, and it leaves no state, no worktree and no ref.
+#  22. The same refusal never discards work: on a resumed run, whose worktree
+#      holds a resolution no ref has, the worktree is kept and named.
 #
 # Usage:
 #   scripts/series-advance-test.sh
@@ -256,7 +261,7 @@ git branch bare-build-base base-seed
 
 # --- a buffer commit whose content already reached -dev (claim 12) ----------
 # Stage 3 sends a patch/ entry down both paths on purpose, so the replay drops
-# it (`--empty=drop`) and the stage adds nothing. The subject on the -dev side
+# it and the stage adds nothing. The subject on the -dev side
 # is not a vendor one, so the anchor looks past it to the seed and the buffer
 # still reads as one commit ahead -- which is what makes the drop reachable.
 git checkout -q -b dup-dev base-seed
@@ -287,6 +292,20 @@ git checkout -q -b emptyres-build emptyres-seed
 git mv inst/types.hpp inst/flavored.hpp
 git commit -qm 'chore: Reflavor'
 git branch emptyres-build-base emptyres-seed
+
+# --- a conflict with a commit behind it (claim 22) ---------------------------
+# The first buffer commit adds a file `-dev` already has under other content,
+# so it conflicts; the second is what the resumed run goes on to pick.
+git checkout -q -b refuse-dev base-seed
+mkdir -p src/duckdb
+echo 'the same file, by another route' > src/duckdb/r1.cpp
+git add -A
+git commit -qm 'chore: Carry a file the buffer also adds'
+git branch refuse-green base-seed
+git checkout -q -b refuse-build base-seed
+bvendor 1111aaa 1.0.0.9000.1 r1.cpp
+bvendor 2222bbb 1.0.0.9000.2 r2.cpp
+git branch refuse-build-base base-seed
 
 # --- a verified prefix under a red tip (claim 15) ---------------------------
 # Two commits in flight, the older one green and the newer one red, and a buffer
@@ -427,7 +446,8 @@ git push -q origin main base-seed base-build base-dev base-green base-build-base
   loss-fwd-build loss-fwd-dev loss-fwd-green loss-fwd-build-base \
   kept-dev kept-fwd-build kept-fwd-dev kept-fwd-green kept-fwd-build-base \
   late-build late-dev late-green late-build-base \
-  late-fwd-build late-fwd-dev late-fwd-green late-fwd-build-base rcc2
+  late-fwd-build late-fwd-dev late-fwd-green late-fwd-build-base \
+  refuse-build refuse-dev refuse-green refuse-build-base rcc2
 git fetch -q origin
 
 # A canonical remote, because `red` is the one series here whose green moves,
@@ -791,6 +811,69 @@ K=$(at kept-fwd kkk1111)
 hasnt "so it carries no provenance trailer" "$(git log -1 --format=%B "$K")" 'Carried from'
 is "the snapshot holds the fix and main's line both" \
   "$(git show "$K:tests/testthat/_snaps/sql.md" | tr '\n' '|')" 'snapshot one, corrected|main added a snapshot|'
+
+# --- claim 21: a pick git refuses is not a conflict ---------------------------
+# A git in front of the real one that answers every new `cherry-pick` the way
+# git answers an option it does not know: usage text, exit 129, nothing
+# started. Stage 5 once read exactly that as a conflict in every pick, under a
+# git too old for the option it passed. `--continue` and `--skip` go through,
+# so a resumed run gets as far as its next pick. The shim lives under $SCRATCH,
+# which the exit trap removes whatever a check does.
+echo
+echo "== a pick git refuses before it starts"
+SHIM=$SCRATCH/shim
+mkdir "$SHIM"
+REAL_GIT=$(command -v git)
+cat > "$SHIM/git" <<SHIM_EOF
+#!/usr/bin/env bash
+pick=
+for a in "\$@"; do
+  case "\$a" in
+    cherry-pick) pick=1 ;;
+    --continue|--skip) pick= ;;
+  esac
+done
+if [ -n "\$pick" ]; then
+  echo "usage: git cherry-pick [--edit] [-n] [-m <parent-number>] [-s] [-x] [--ff]" >&2
+  exit 129
+fi
+exec "$REAL_GIT" "\$@"
+SHIM_EOF
+chmod +x "$SHIM/git"
+before=$(git rev-parse origin/dup-dev)
+trees=$(git worktree list | wc -l)
+out=$(PATH="$SHIM:$PATH" run dup)
+hasnt "is not reported as a conflict" "$out" 'conflicted'
+hasnt "and offers no --continue"      "$out" '--continue'
+has   "but as the failure it is"      "$out" 'failed (exit 129)'
+has   "with git's own message"        "$out" 'usage: git cherry-pick'
+has   "and a failing exit status"     "$out" 'EXIT=1'
+is "no state file is written"         "$(ls .git | grep -c series-advance || true)" 0
+is "no worktree is kept"              "$(git worktree list | wc -l)" "$trees"
+git fetch -q origin
+is "and dev stays where it was" "$(git rev-parse origin/dup-dev)" "$before"
+
+# --- claim 22: the refusal on a resumed run keeps the work --------------------
+echo
+echo "== a pick git refuses after a resolved one"
+before=$(git rev-parse origin/refuse-dev)
+out=$(run refuse)
+has "the first pick stops with its conflict" "$out" 'conflicted'
+WT=$(awk '{print $1}' .git/series-advance-refuse)
+echo 'vendored 1111aaa' > "$WT/src/duckdb/r1.cpp"
+git -C "$WT" add src/duckdb/r1.cpp
+out=$(PATH="$SHIM:$PATH" run refuse --continue)
+has   "the resumed run finishes the resolved pick" "$out" 'resuming at'
+has   "and fails on the pick git refuses"          "$out" 'failed (exit 129)'
+hasnt "which is not reported as a conflict"        "$out" 'conflicted'
+has   "and a failing exit status"                  "$out" 'EXIT=1'
+has   "names the worktree it keeps"                "$out" "cd $WT"
+is "the worktree is kept"                "$([ -d "$WT" ] && echo yes || echo no)" yes
+is "with the resolved commit in it"      "$(git -C "$WT" rev-list --count "$before..HEAD")" 1
+is "holding the resolution"              "$(git -C "$WT" show HEAD:src/duckdb/r1.cpp)" 'vendored 1111aaa'
+git fetch -q origin
+is "and dev stays where it was" "$(git rev-parse origin/refuse-dev)" "$before"
+git worktree remove --force "$WT"
 
 echo
 echo "$pass passed, $fail failed"

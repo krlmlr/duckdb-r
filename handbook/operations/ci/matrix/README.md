@@ -2,7 +2,8 @@
 
 Which platforms and R versions the `rcc` check covers
 ([`per-commit/`](/handbook/operations/ci/per-commit/README.md)),
-and how an entry gets added.
+how an entry gets added,
+and what the coverage status that the check's smoke test feeds tolerates.
 The matrix is *derived, not listed*:
 [cynkratemplate's `versions-matrix/`](https://github.com/cynkra/cynkratemplate/blob/main/.github/actions/versions-matrix/action.R)
 reads the live R tag list and this package's `Depends: R` floor,
@@ -37,6 +38,16 @@ repository's extension of that base — the named special entries:
 Entries carry extra environment through the generic `env` field —
 the mechanism by which one matrix row can flip any knob
 ([`build/configuration/`](/handbook/build/configuration/README.md)).
+
+## The coverage status
+
+Codecov compares the total coverage of a commit with its base's and posts the result as `codecov/project`.
+The total varies between runs on identical package code
+([`experiments/2026-12-28-coverage-noise/`](/experiments/2026-12-28-coverage-noise/README.md)).
+[`codecov.yml`](/codecov.yml) therefore lets the project status tolerate a drop of 0.1 points, with `target: auto`:
+a drop within the variation passes, and a larger one still fails.
+The patch status, which judges only the lines a change touches, keeps its default.
+Why the total varies is not established, and the record names what is open.
 
 ## A dependency that will not build
 
