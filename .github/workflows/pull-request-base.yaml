@@ -6,12 +6,12 @@
 # among the workflows, what lets a pull request stay on `main`, and what makes
 # the guard block a merge: handbook/operations/ci/workflows/README.md.
 #
-# `pull_request_target`, not `pull_request`, so that a pull request cannot decide
-# its own check: GitHub runs this file from the default branch, `main`, and the
-# checkout below takes `main`'s scripts and declaration, never the pull
-# request's head or merge commit. The pull request reaches the job only as the
-# JSON the API returns, which the script reads as data and never runs, so the
-# token stays read-only and no secret is used.
+# `pull_request`, not `pull_request_target`, which now needs an opt-in: GitHub
+# reads this file from the pull request's merge commit, so a pull request that
+# edits it decides its own check. The checkout still takes `main`'s scripts and
+# declaration, never the pull request's head or merge commit, and the pull
+# request reaches the script only as the JSON the API returns, read as data.
+# The token stays read-only and no secret is used.
 #
 # No branch filter, which would not match the `edited` event of a pull request
 # retargeted away from `main` and so leave its earlier failure standing. The job
@@ -22,7 +22,7 @@
 name: pull-request-base
 
 on:
-  pull_request_target:
+  pull_request:
     # `edited` covers a changed base, and the label events the label that lets
     # a pull request stay on `main`.
     types: [opened, reopened, edited, synchronize, labeled, unlabeled]
