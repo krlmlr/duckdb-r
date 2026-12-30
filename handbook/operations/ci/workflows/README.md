@@ -44,14 +44,14 @@ as a trial for [cynkra/cynkratemplate#147](https://github.com/cynkra/cynkratempl
 | [`revdep.yaml`](/.github/workflows/revdep.yaml) | push to `revdep*` | one old-vs-new `rcmdcheck` per reverse dependency ([`testing/revdep/`](/handbook/testing/revdep/README.md)) |
 | [`lock.yaml`](/.github/workflows/lock.yaml) | daily cron | locks a thread after a year without activity |
 | [`handbook.yaml`](/.github/workflows/handbook.yaml) | PR; dispatch | the handbook checks, and the carried files against their source ([`meta/local/`](/handbook/meta/local/README.md)) |
-| [`pull-request-base.yaml`](/.github/workflows/pull-request-base.yaml) | `pull_request_target` to `main`, opened, reopened, edited, pushed to, labelled or unlabelled, and any change of base | fails a pull request to `main` that belongs on the oldest active release branch; canonical repository only |
+| [`pull-request-base.yaml`](/.github/workflows/pull-request-base.yaml) | `pull_request` to `main`, opened, reopened, edited, pushed to, labelled or unlabelled, and any change of base | fails a pull request to `main` that belongs on the oldest active release branch; canonical repository only |
 
 **`pull-request-base` holds pull requests to `main` to the rule that a fix starts on the oldest active release branch**
 ([`branches/model/`](/handbook/branches/model/README.md)).
 It runs [`scripts/pull-request-base.sh`](/scripts/pull-request-base.sh) from `main`'s copy, never the pull request's,
 and fails unless one of these holds:
 
-* the base is not `main`, as after a retarget, which runs the guard again;
+* the base is not `main`, as after a retarget;
 * the head is a branch of this repository named as a forward merge, `forward/*`,
   or as a landing's review, `<line>-land-review` with or without a `-<suffix>`
   ([`series-land`](/.claude/skills/series-land/SKILL.md));
@@ -68,6 +68,13 @@ and a re-vendor of cpp11 while the model's component table gives cpp11 to `main`
 A failure names the oldest active release branch and says how to go on: retarget, split the tooling out, or add the label.
 It blocks a merge only once a ruleset names it a required check,
 which is a repository setting, not a file here.
+
+The workflow file itself comes from the pull request's merge commit, as for any `pull_request` run,
+so a pull request that edits it can change or drop its own check, which is accepted.
+GitHub starts no run while a pull request conflicts with its base, or where its newest commit's message says to skip CI,
+and a run for an outside contributor's fork may wait for a maintainer's approval.
+A retarget runs the guard again only where the merge commit exists and its copy of the workflow has the `pull_request` trigger.
+A release branch carries no copy, so where the head brings none either, an earlier failure stays until the next push.
 
 **A pull request against a release branch is checked like one against `main`.**
 `R-CMD-check.yaml` names the release branches by one pattern, `v[0-9]+.[0-9]+-[a-z]+`, which GitHub matches against the whole name.
